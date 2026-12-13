@@ -1,0 +1,136 @@
+<mujoco model="octobouncer">
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.0005" integrator="implicitfast" cone="elliptic" impratio="5"/>
+  <visual><global offwidth="1280" offheight="960"/><quality shadowsize="4096"/></visual>
+  <default>
+    <geom contype="0" conaffinity="0"/>
+    <joint damping="0.002" armature="0.0001"/>
+    <equality solref="0.002 1" solimp="0.99 0.999 0.0001"/>
+  </default>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".2 .3 .4" rgb2=".25 .35 .45" width="512" height="512"/>
+    <material name="grid" texture="grid" texrepeat="8 8"/>
+    <material name="static" rgba="0.35 0.37 0.4 1"/>
+    <material name="arm" rgba="0.85 0.45 0.15 1"/>
+    <material name="coupler" rgba="0.2 0.5 0.85 1"/>
+    <material name="plate" rgba="0.85 0.88 0.95 0.55"/>
+    <material name="ball" rgba="1 0.55 0.1 1"/>
+    <mesh name="static" file="static.stl"/>
+    <mesh name="plate" file="plate.stl"/>
+    <mesh name="crank3" file="crank3.stl"/>
+    <mesh name="coupler3" file="coupler3.stl"/>
+    <mesh name="link3" file="link3.stl"/>
+    <mesh name="crank4" file="crank4.stl"/>
+    <mesh name="coupler4" file="coupler4.stl"/>
+    <mesh name="link4" file="link4.stl"/>
+    <mesh name="crank5" file="crank5.stl"/>
+    <mesh name="coupler5" file="coupler5.stl"/>
+    <mesh name="link5" file="link5.stl"/>
+    <mesh name="crank6" file="crank6.stl"/>
+    <mesh name="coupler6" file="coupler6.stl"/>
+    <mesh name="link6" file="link6.stl"/>
+  </asset>
+  <worldbody>
+    <light pos="0 -0.6 1.2" dir="0 0.4 -1" diffuse="0.8 0.8 0.8"/>
+    <geom name="floor" type="plane" size="1 1 0.01" material="grid" contype="1" conaffinity="1"/>
+    <camera name="overview" pos="0.55 -0.55 0.55" xyaxes="0.707 0.707 0 -0.35 0.35 0.87"/>
+    <geom name="static" type="mesh" mesh="static" material="static" mass="0"/>
+    <camera name="picam" pos="-0.00201903 -0.00201219 0.0607311" xyaxes="1 0 0 0 1 0" fovy="70"/>
+    <body name="crank3" pos="0.000252444 -0.145781 0.116">
+      <joint name="motor3" type="hinge" axis="-1 -6.49895e-14 -2.97293e-08" range="-1.6 1.6"/>
+      <geom type="mesh" mesh="crank3" material="arm" mass="0.02692"/>
+      <site name="crank_tip3" pos="0.00315 -0.0788788 0.0583245" size="0.003"/>
+      <site name="crank_tip3b" pos="-0.00685 -0.0788788 0.0583245" size="0.002"/>
+    </body>
+    <body name="crank4" pos="0.000352444 0.146342 0.116">
+      <joint name="motor4" type="hinge" axis="1 -1.08948e-14 2.97295e-08" range="-1.6 1.6"/>
+      <geom type="mesh" mesh="crank4" material="arm" mass="0.02692"/>
+      <site name="crank_tip4" pos="-0.00315 0.0786748 0.0585993" size="0.003"/>
+      <site name="crank_tip4b" pos="0.00685 0.0786748 0.0585993" size="0.002"/>
+    </body>
+    <body name="crank5" pos="-0.1461 5.00007e-05 0.116">
+      <joint name="motor5" type="hinge" axis="-7.05142e-15 1 6.10298e-09" range="-1.6 1.6"/>
+      <geom type="mesh" mesh="crank5" material="arm" mass="0.02692"/>
+      <site name="crank_tip5" pos="-0.0761132 -0.00315 0.0618902" size="0.003"/>
+      <site name="crank_tip5b" pos="-0.0761132 0.00685 0.0618902" size="0.002"/>
+    </body>
+    <body name="crank6" pos="0.146142 -4.99993e-05 0.116">
+      <joint name="motor6" type="hinge" axis="-2.32083e-14 -1 -6.10297e-09" range="-1.6 1.6"/>
+      <geom type="mesh" mesh="crank6" material="arm" mass="0.02692"/>
+      <site name="crank_tip6" pos="0.0811462 0.00315 0.0551262" size="0.003"/>
+      <site name="crank_tip6b" pos="0.0811462 -0.00685 0.0551262" size="0.002"/>
+    </body>
+    <body name="plate" pos="8.66387e-10 -3.91251e-15 0.237253" quat="0.999886 6.76733e-08 0.0151238 0">
+      <freejoint name="plate_free"/>
+      <geom type="mesh" mesh="plate" material="plate" mass="0.31521"/>
+      <geom name="plate_top" type="box" size="0.10750 0.10750 0.002" pos="0 0 -0.002" rgba="0 0 0 0" contype="1" conaffinity="1" friction="0.6 0.005 0.0001" mass="0"/>
+      <site name="plate_centre" pos="0 0 0" size="0.004" rgba="1 0 0 1"/>
+      <body name="link3" pos="-1.03661e-09 -0.1277 0.00999999">
+        <joint name="pivot3" type="hinge" axis="-3.9274e-09 -1 1.298e-07"/>
+        <geom type="mesh" mesh="link3" material="arm" mass="0.00822"/>
+        <body name="coupler3" pos="0.00309556 -0.041 0.000193716">
+          <joint name="elbow3" type="hinge" axis="-0.999543 -6.96008e-14 -0.0302441"/>
+          <geom type="mesh" mesh="coupler3" material="coupler" mass="0.01501"/>
+          <site name="coupler_end3" pos="0.00220855 -0.0559598 -0.0729906" size="0.003"/>
+          <site name="coupler_end3b" pos="-0.00778688 -0.0559598 -0.073293" size="0.002"/>
+        </body>
+      </body>
+      <body name="link4" pos="-3.34988e-11 0.1277 0.00999995">
+        <joint name="pivot4" type="hinge" axis="3.92748e-09 1 -1.298e-07"/>
+        <geom type="mesh" mesh="link4" material="arm" mass="0.00822"/>
+        <body name="coupler4" pos="-0.00310161 0.041 6.19219e-06">
+          <joint name="elbow4" type="hinge" axis="0.999543 -4.13677e-15 0.0302441"/>
+          <geom type="mesh" mesh="coupler4" material="coupler" mass="0.01501"/>
+          <site name="coupler_end4" pos="0.00220023 0.0563166 -0.0727159" size="0.003"/>
+          <site name="coupler_end4b" pos="0.0121957 0.0563166 -0.0724135" size="0.002"/>
+        </body>
+      </body>
+      <body name="link5" pos="-0.1277 1.79955e-09 0.00999996">
+        <joint name="pivot5" type="hinge" axis="-1 3.92748e-09 -5.35057e-08"/>
+        <geom type="mesh" mesh="link5" material="arm" mass="0.00822"/>
+        <body name="coupler5" pos="-0.041 -0.0031 9.99982e-05">
+          <joint name="elbow5" type="hinge" axis="3.92384e-09 1 -1.2968e-07"/>
+          <geom type="mesh" mesh="coupler5" material="coupler" mass="0.01501"/>
+          <site name="coupler_end5" pos="-0.051616 -9.67342e-09 -0.0761563" size="0.003"/>
+          <site name="coupler_end5b" pos="-0.051616 0.00999999 -0.0761563" size="0.002"/>
+        </body>
+      </body>
+      <body name="link6" pos="0.1277 7.97192e-10 0.00999998">
+        <joint name="pivot6" type="hinge" axis="1 -3.92748e-09 5.351e-08"/>
+        <geom type="mesh" mesh="link6" material="arm" mass="0.00822"/>
+        <body name="coupler6" pos="0.041 0.0031 0.000100002">
+          <joint name="elbow6" type="hinge" axis="-3.92387e-09 -1 1.2968e-07"/>
+          <geom type="mesh" mesh="coupler6" material="coupler" mass="0.01501"/>
+          <site name="coupler_end6" pos="0.0604847 -9.22707e-09 -0.0693225" size="0.003"/>
+          <site name="coupler_end6b" pos="0.0604847 -0.01 -0.0693225" size="0.002"/>
+        </body>
+      </body>
+    </body>
+    <body name="ball" pos="0.03 0.02 0.259253">
+      <freejoint name="ball_free"/>
+      <geom name="ball" type="sphere" size="0.02" mass="0.0027" material="ball" contype="1" conaffinity="1" condim="6" friction="0.6 0.005 0.0001" solref="-20000 -4"/>
+    </body>
+  </worldbody>
+  <equality>
+    <connect site1="crank_tip3" site2="coupler_end3"/>
+    <connect site1="crank_tip3b" site2="coupler_end3b"/>
+    <connect site1="crank_tip4" site2="coupler_end4"/>
+    <connect site1="crank_tip4b" site2="coupler_end4b"/>
+    <connect site1="crank_tip5" site2="coupler_end5"/>
+    <connect site1="crank_tip5b" site2="coupler_end5b"/>
+    <connect site1="crank_tip6" site2="coupler_end6"/>
+    <connect site1="crank_tip6b" site2="coupler_end6b"/>
+  </equality>
+  <contact>
+  </contact>
+  <actuator>
+    <position name="m3" joint="motor3" kp="40.0" kv="0.4" ctrlrange="-1.6 1.6" forcerange="-0.45 0.45"/>
+    <position name="m4" joint="motor4" kp="40.0" kv="0.4" ctrlrange="-1.6 1.6" forcerange="-0.45 0.45"/>
+    <position name="m5" joint="motor5" kp="40.0" kv="0.4" ctrlrange="-1.6 1.6" forcerange="-0.45 0.45"/>
+    <position name="m6" joint="motor6" kp="40.0" kv="0.4" ctrlrange="-1.6 1.6" forcerange="-0.45 0.45"/>
+  </actuator>
+  <sensor>
+    <framepos name="ball_pos" objtype="body" objname="ball" reftype="site" refname="plate_centre"/>
+    <framequat name="plate_quat" objtype="body" objname="plate"/>
+  </sensor>
+</mujoco>
