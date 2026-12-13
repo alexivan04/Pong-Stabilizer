@@ -21,7 +21,8 @@ towards M0/M3 (back).
 
     pip install mujoco numpy opencv-python-headless matplotlib
     firmware_host/build.sh                 # also rebuilt automatically when teensy_code changes
-    python twin.py                         # viewer; keys 0-6 = pattern (0 CENTER .. 4 cycle, 5/6 steps)
+    python twin.py                         # viewer; keys 0-6 = pattern (0 CENTER .. 4 cycle, 5/6 steps),
+                                           # 8 take the ball off, 9 put it down 40 mm off centre
     python sim_test_runner.py --runs 1 --out sim_runs/test.csv.gz   # ~8.5 min sim, ~1 min wall
     python compare.py sim_runs/test.csv.gz # report metrics, real vs twin
     python calibrate.py static|dynamic|all # refit twin_params.json against the real log
@@ -51,12 +52,20 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
 - **Masses:** PET-G density, plus an estimated 4 g of bearing/screws per arm joint.
   The moving parts total 713 g.
 - **Low stops:** each arm has a hard stop. 0° is the stop, as in the firmware.
-- **Steppers:** torque = T(speed) · sin(50 · (commanded − actual)). An overloaded motor
-  falls into the next detent and loses 4 full steps (7.2°) at a time, as a real one does.
-  Rotor inertia and damping are included.
-- **Plate compliance:** four arms over-constrain the plate in one mode, the twist
-  (saddle). Each pivot sits on a short slider: soft in twist (the plate flexes), stiff in
-  heave and tilt.
+- **Steppers:** torque = T(speed) · sin(50 · (commanded − actual)), with T = 0.4 Nm
+  (the 1.5 A motor overdriven at 2.7 A; an estimate). An overloaded motor falls into the
+  next detent and loses 4 full steps (7.2°) at a time, as a real one does. Electrical
+  damping acts on the rotor's speed relative to the field (the DM556's anti-resonance);
+  without it the rotor rang around the field at ~20 Hz.
+- **DM556 DIR setup time:** the driver needs DIR stable 5 µs before the STEP edge. The
+  firmware host times every pin write (inside the ISR too), and a pulse with DIR changed
+  later than that moves in the old direction, as on the rig.
+- **Plate compliance:** four arms over-constrain the plate in two ways. Twist (saddle):
+  each pivot sits on a short slider along the plate normal, soft in twist, stiff in heave
+  and tilt. Yaw: each leg is a planar linkage, stiff sideways, so a tilt about a diagonal
+  asks the X legs and the Y legs for opposite yaws (~0.4 mm at 7°). Rigid, that put
+  ~0.2 Nm of internal load on the motors; a sideways slider per leg (1 N/mm, the arms
+  bending and the joints' play) removes it.
 - **Camera:** looks up (the generated model had it looking down). The exposure window
   averages the ball's motion, and blur is available as a parameter.
 
@@ -69,8 +78,9 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
   (Z reads ~4 % short, and so do X/Y). A camera mount 24.5 mm off the CAD fits equally
   well but is not believable. A ruler measurement of the plate height would settle it.
   The Pi delay is sampled from the log (23-28 ms).
-- **Dynamic, `calibrate.py dynamic`:** a coarse grid over the exposure timing, rolling
-  resistance and holding torque, scored on the report's metrics.
+- **Dynamic, `calibrate.py dynamic`:** a coarse grid over the exposure timing and rolling
+  resistance, scored on the report's metrics. The holding torque comes from the motor,
+  not from the fit.
 
 The rig itself is not at full accuracy yet (the mounts in particular), so the real
 metrics are a reference, not a target to match exactly. Results are in Results below.
@@ -78,47 +88,41 @@ metrics are a reference, not a target to match exactly. Results are in Results b
 ## Results
 
 Calibrated values: stop 16.2° below level, radius bias 0.64 px, exposure ending at the
-frame timestamp, rolling resistance 0.3 mm, holding torque 1.0 Nm.
+frame timestamp, rolling resistance 0.3 mm. Holding torque 0.4 Nm (motor estimate).
 
-Holding torque turned out to be the parameter that decides whether the twin works.
-At 0.45 Nm (a guess from the 1.5 A motor at 2.7 A drive) the arms lose steps on every
-60 mm step and the ball is lost. From 0.8 Nm up the losses mostly stop, and 1.0 Nm
-had none. The real rig holds the steps, so its motors give at least ~0.8 Nm in
-practice.
-
-Twin (2 seeds, `calibrate.py dynamic`) against the 25 Oct log:
+Twin (2 seeds, `sim_test_runner.py`, with the D-kick and DIR fixes in the firmware)
+against the 25 Oct log:
 
 | metric | real | twin |
 |---|---|---|
-| CENTER mean error [mm] | 2.27 | 0.38 |
+| CENTER mean error [mm] | 2.27 | 0.9 |
 | CENTER position noise [mm] | 0.33 | 0.22 |
 | CENTER Z std / frame-to-frame std [mm] | 2.81 / 1.27 | 2.36 / 1.88 |
-| CENTER plate height [deg] | 21.8 | 19.3 |
-| Step rise 10-90 % / delay at 50 % [s] | 0.35 / 0.18 | 0.30 / 0.11 |
-| Step overshoot [%] | 59 | 55 |
-| Step settling to 3 mm, median [s] | 3.5 | 1.8 |
-| Step remaining error [mm] | 1.8 | 3.0 |
-| CIRCLE mean error [mm] / amplitude | 14.3 / 1.24 | 13.8 / 1.20 |
-| STAR mean error [mm] / amplitude | 14.6 / 1.09 | 11.3 / 1.07 |
-| FIGURE 8 mean error [mm] / amplitude | 16.5 / 1.29 | 13.7 / 1.21 |
-| Tap peak deviation [mm] | 40.9 | 34.5 |
-| Tap recovery to 5 mm [s] | 3.8 | 2.1 |
+| CENTER plate height [deg] | 21.8 | 19.7 |
+| Step rise 10-90 % / delay at 50 % [s] | 0.35 / 0.18 | 0.29 / 0.13 |
+| Step overshoot [%] | 59 | 53-55 |
+| Step settling to 3 mm, median [s] | 3.5 | 2.5 |
+| Step remaining error [mm] | 1.8 | 0.6 |
+| CIRCLE mean error [mm] / amplitude | 14.3 / 1.24 | 11.2 / 1.22 |
+| STAR mean error [mm] / amplitude | 14.6 / 1.09 | 6.6 / 1.06 |
+| FIGURE 8 mean error [mm] / amplitude | 16.5 / 1.29 | 11.9 / 1.24 |
+| Tap peak deviation [mm] | 40.9 | 27-34 |
+| Tap recovery to 5 mm [s] | 3.8 | 1.6-2.4 |
 | Ball losses per run | 0.2 | 0 |
-| Screw contacts per run | 15 | 1 |
+| Screw contacts per run | 15 | 1-2 |
 
 The dynamics match well: overshoot, rise time and the pattern gains.
 
-The twin is cleaner than the rig at rest and in recovery. It holds CENTER to 0.4 mm
-where the rig manages 2.3 mm, it settles twice as fast, and it hits the screws less.
-That is expected, because the twin has no play, no plate unevenness and no base tilt
-(see Not modelled).
+The twin is cleaner than the rig at rest and in recovery: it holds CENTER to under 1 mm
+where the rig manages 2.3 mm, it settles faster, and it hits the screws less. That is
+expected, because the twin has no play, no plate unevenness and no base tilt (see Not
+modelled).
 
 ## What the twin shows about the rig
 
 - **Four arms over-constrain the plate.** When the firmware clamps one arm (at 5° or
-  40°), the arm targets ask for a twisted plate, and the motors are the softest part. In
-  the twin this is the main way steps get lost: at start-up (height 5°, any tilt clamps
-  the low arms), and in violent moves.
+  40°), the arm targets ask for a twisted plate, and the motors are the softest part:
+  at start-up (height 5°, any tilt clamps the low arms), and in violent moves.
 - **A lost-step offset larger than the integral's authority (~7°) parks the ball
   off-centre** with a level plate, until a re-home. That's the README's "ball rests
   off-centre" symptom.
@@ -126,10 +130,21 @@ That is expected, because the twin has no play, no plate unevenness and no base 
   stalled rotor, beyond half a detent period (3.6°). Gravity keeps the arm down in the
   twin, but an arm with little load can flip up one detent (~3° above the stop) and be
   zeroed there. 3° would be safe.
-- **D kick on re-acquisition.** While the ball is missing, the firmware's smoothed
-  position decays to 0. When the ball reappears, that smoothing produces a fake velocity,
-  and the D term tilts the plate several degrees. Seeding the filter with the first
-  measurement would avoid it.
+- **The motors carry ~0.18 Nm of gravity** (178 g per arm on a ~0.1 m crank) all the time,
+  against ~0.25-0.4 Nm available. The twin keeps the ball down to ~0.25 Nm, but slips
+  then (at start-up mostly). Little margin is left for violent moves.
+- **Stepping speed is not the problem.** Balancing never moves an arm faster than
+  ~110°/s (~1000 microsteps/s, a tenth of the 10000 limit); halving the limit or adding a
+  braking curve changed nothing.
+- **DIR was set too late (fixed).** The firmware set DIR 250 ns before the STEP edge; the
+  DM556 needs 5 µs, so the first pulse after every reversal went the old way. The errors
+  cancel at the next reversal, so they don't add up, but they act like 2 microsteps of
+  backlash: fixing it halved the twin's CENTER error (0.9 → 0.47 mm) and reduced slips at
+  0.25 Nm. DIR is now set one 20 µs tick before the step.
+- **D kick on re-acquisition (fixed).** While the ball was missing, the smoothed position
+  decayed to 0, and when the ball came back the smoothing looked like a fast move to the
+  D term: 8-10° of tilt for a ball put down 40 mm off centre, often overshooting. The
+  filters now restart from the first measurement: ~4° (the P term alone).
 - **D kick when a step starts.** The target's 120 mm/s ramp enters the D term at once
   (about 6° of tilt), by design.
 
@@ -137,6 +152,9 @@ That is expected, because the twin has no play, no plate unevenness and no base 
 
 Joint play and backlash, PET-G arm flex beyond the twist mode, plate scratches and
 unevenness, base tilt against gravity, lighting and detection failures, the real
-image (detection is emulated from the true position). `holding_torque_nm`, the masses
-of printed parts and the plate twist stiffness are estimates: weigh a plate and an arm,
-and read the motor's datasheet torque.
+image (detection is emulated from the true position), the motors' electrical resonance
+beyond the damping term. `holding_torque_nm`, the masses of printed parts, the twist and
+sideways leg stiffness are estimates: weigh a plate and an arm, and read the torque off
+the motor's label.
+
+One twin per process: the firmware library is loaded once and keeps its state.

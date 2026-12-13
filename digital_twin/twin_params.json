@@ -47,11 +47,10 @@
    54.9
   ],
   "exposure_after_ts": 0.0,
-  "holding_torque_nm": 1.0,
   "rolling_mm": 0.3
  },
  "notes": {
   "static": "fit to the first plate rise of the real log (15 height bins): bias model, rms 0.88 mm; the other model: offset rms 0.88 mm; twin plate rise 2.26 mm/deg",
-  "dynamic": "best of 18 settings, score 22.7"
+  "dynamic": "best of 18 settings, score 22.7; holding_torque_nm dropped (fitted with the old damping model, 1.0 Nm is beyond the real motors)"
  }
 }

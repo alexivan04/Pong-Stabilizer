@@ -42,6 +42,12 @@ DEFAULTS = dict(
     # model puts the whole mismatch on the motors and they lose steps.
     plate_twist_n_mm=4.0,             # assumed (estimate above): the twist mode
     arm_stiffness_n_mm=50.0,          # assumed: heave and tilt modes (arm plates bending in plane)
+    # Each leg is a planar linkage, stiff sideways (tangentially) where it holds
+    # the plate, so four legs over-constrain the plate's yaw too: a tilt about a
+    # diagonal asks the X legs and the Y legs for opposite yaws (~0.4 mm each at
+    # 7 deg). Rigid, that cost ~0.2 Nm per motor; the real printed arms bend
+    # sideways and the joints have play.
+    leg_shear_n_mm=1.0,               # assumed: PET-G coupler bending sideways (~0.8 N/mm) plus play
 
     # ---- ball ---------------------------------------------------------------
     ball_radius_mm=20.0,              # report
@@ -68,10 +74,19 @@ DEFAULTS = dict(
     camera_x_deg=45.0,
 
     # ---- steppers (NEMA 17, DM556 at 1/16) ----------------------------------
-    holding_torque_nm=0.45,           # assumed: 40 mm NEMA 17; the driver runs 2.7 A RMS into a 1.5 A motor
+    # Motor: Robofun "Nema17 1.5A, 200 pasi" (report), no torque given; ~34 mm
+    # body, so ~0.25-0.3 Nm at 1.5 A. The DM556 runs it at 2.7 A RMS (over its
+    # rating), which gains some torque before the iron saturates: ~0.4 Nm assumed.
+    holding_torque_nm=0.4,            # assumed (see above)
     pullout_zero_rpm=1500.0,          # assumed: torque falls linearly to zero here (48 V supply)
-    rotor_inertia=5.4e-6,             # kg m2, assumed (typical 40 mm NEMA 17)
-    rotor_damping=0.01,               # N m s/rad, assumed (rotor and driver damping)
+    rotor_inertia=3.8e-6,             # kg m2, assumed (typical 34 mm NEMA 17)
+    rotor_damping=0.001,              # N m s/rad, assumed: bearings, on the absolute speed
+    # Electrical damping acts on the rotor's speed relative to the field (back-EMF
+    # against the driver's current loop, the DM556's anti-resonance). Without it
+    # the rotor rings around the field at ~20 Hz with a damping ratio of ~0.02.
+    field_damping_nms=0.06,           # N m s/rad, assumed: damping ratio ~0.15 at 0.4 Nm
+    field_speed_tau_ms=2.0,           # the field speed is smoothed over this (it moves in microsteps)
+    dir_setup_us=5.0,                 # DM556 datasheet: DIR must lead the STEP edge by >= 5 us
     rotor_teeth=50,                   # 1.8 deg motor: 50 electrical periods per turn
     steps_per_rev=3200,               # report: 1/16 microstepping
 

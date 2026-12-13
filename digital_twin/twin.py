@@ -145,6 +145,13 @@ def build_model(p, stop_rad=None):
         j.stiffness = [kw, 0, 0]
         j.damping = [5.0, 0, 0]
         j.armature = 1e-4
+    ks = p["leg_shear_n_mm"] * 1000.0
+    for a in LEGS:
+        axis = list(spec.joint(f"elbow{a}").axis)      # tangential, in the link frame
+        j = spec.body(f"link{a}").add_joint(name=f"shear{a}", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=axis)
+        j.stiffness = [ks, 0, 0]
+        j.damping = [5.0, 0, 0]
+        j.armature = 1e-4
     for name, coefs in (("heave", {3: 1, 4: 1, 5: 1, 6: 1}), ("tilt_y", {3: 1, 4: -1}), ("tilt_x", {5: 1, 6: -1})):
         t = spec.add_tendon(name=name)
         for a, c in coefs.items():
@@ -159,7 +166,7 @@ def build_model(p, stop_rad=None):
                 j.armature = p["rotor_inertia"]
                 j.damping = [p["rotor_damping"], 0, 0]
                 j.solref_limit = [0.004, 1.0]
-            elif not j.name.startswith("mount"):
+            elif not j.name.startswith(("mount", "shear")):
                 j.armature = 1e-6
                 j.damping = [0.0005, 0, 0]
     if stop_rad is not None:
@@ -257,6 +264,9 @@ class Firmware:
         L.fw_uart_push.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint64, ctypes.c_uint32]
         L.fw_uart_pop.argtypes = [ctypes.c_void_p, ctypes.c_int]
         L.fw_steps_all.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        L.fw_set_dir_setup_ns.argtypes = [ctypes.c_uint64]
+        L.fw_dir_errors.restype = ctypes.c_longlong
+        L.fw_set_dir_setup_ns(int(round(p["dir_setup_us"] * 1000)))
         self.L = L
         for i, (step, dirp) in enumerate(p["motor_pins"]):
             L.fw_set_stepper(i, step, dirp)
@@ -278,6 +288,10 @@ class Firmware:
     def read(self):
         n = self.L.fw_uart_pop(self._rx, len(self._rx))
         return bytes(self._rx[:n])
+
+    def dir_errors(self):
+        """Step pulses per motor that the driver took in the old direction (DIR set too late)."""
+        return [self.L.fw_dir_errors(i) for i in range(4)]
 
     def usb_messages(self):
         return self.L.fw_usb_messages()
@@ -395,6 +409,10 @@ class Twin:
         self.theta0 = d.qpos[self.qadr].copy()    # rotor angle at power-on
         self.T_hold = p["holding_torque_nm"]
         self.w0 = p["pullout_zero_rpm"] * 2 * math.pi / 60
+        self.c_field = p["field_damping_nms"]
+        self.k_field = min(1.0, self.dt / (p["field_speed_tau_ms"] / 1000.0))
+        self.cmd_prev = self.theta0.copy()
+        self.w_field = np.zeros(4)
         self.Nr = p["rotor_teeth"]
         # plate centre and camera in the world (camera fixed to the base)
         P2 = Pose(m)
@@ -469,8 +487,11 @@ class Twin:
         q = d.qpos[self.qadr]
         w = d.qvel[self.vadr]
         lag = cmd - q
-        T = self.T_hold * np.clip(1 - np.abs(w) / self.w0, 0, 1) * np.sin(self.Nr * lag)
-        d.ctrl[self.act] = T
+        self.w_field += ((cmd - self.cmd_prev) / self.dt - self.w_field) * self.k_field
+        self.cmd_prev = cmd
+        T_av = self.T_hold * np.clip(1 - np.abs(w) / self.w0, 0, 1)
+        T = T_av * np.sin(self.Nr * lag) - self.c_field * (w - self.w_field)
+        d.ctrl[self.act] = np.clip(T, -T_av, T_av)
         mujoco.mj_step(m, d)
         # lost steps: the rotor sits in another electrical period than commanded
         self.lost_steps = np.round(lag * self.Nr / (2 * math.pi)) * 4 * self.p["steps_per_rev"] / 200
@@ -494,10 +515,15 @@ def run_viewer(pattern=4):
     lnk.send(3, b"")                                      # START
     pending = [pattern]
 
+    ball_cmd = []
+
     def key(kc):
         if ord("0") <= kc <= ord("6"):
             pending.append(kc - ord("0"))
+        elif kc in (ord("8"), ord("9")):
+            ball_cmd.append(kc)
     print("keys: 0 CENTER, 1 CIRCLE, 2 STAR, 3 FIGURE 8, 4 cycle, 5 STEP X, 6 STEP Y; "
+          "8 take the ball off, 9 put it down 40 mm off centre; "
           "double-click the ball and ctrl+right-drag to push it")
     with mjviewer.launch_passive(tw.m, tw.d, key_callback=key) as v:
         while v.is_running():
@@ -507,6 +533,11 @@ def run_viewer(pattern=4):
                     lnk.ball(ball, t_send)
                 if pending:
                     lnk.send(4, struct.pack("<B", pending.pop(0)))
+                if ball_cmd:
+                    if ball_cmd.pop(0) == ord("8"):
+                        tw.remove_ball()
+                    else:
+                        tw.place_ball(40, 0)
             lnk.poll()
             v.sync()
             time.sleep(max(0.0, 0.016 - (time.time() - t0)))

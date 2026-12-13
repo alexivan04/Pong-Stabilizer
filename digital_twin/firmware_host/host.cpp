@@ -8,8 +8,11 @@
 // clock reaches the limit the host has set (fw_run_until), the firmware thread
 // blocks and the host steps the physics.
 //
-// Step pins are watched: each rising edge counts one step in the direction the
-// dir pin had at that moment, which is what the DM556 sees.
+// Step pins are watched: each rising edge counts one step. The DM556 needs DIR
+// to be stable for dir_setup_ns before the STEP edge; if it changed later than
+// that, the driver still moves in the old direction (counted in dir_errors).
+// Time does not pass inside an ISR, so writes there are timed by the delays the
+// ISR makes (delayNanoseconds) on top of the ISR's start time.
 #include <condition_variable>
 #include <cstdio>
 #include <deque>
@@ -28,13 +31,17 @@ const uint64_t CALL_COST_NS = 1000;   // virtual time per millis/micros/availabl
 uint64_t vt_ns = 0;      // virtual time
 uint64_t limit_ns = 0;   // the firmware may run until here
 bool in_isr = false;
+uint64_t isr_ns = 0;     // time spent inside the current ISR (its delays)
+uint64_t dir_setup_ns = 0;
 
 struct Timer { std::function<void()> cb; uint64_t period_ns, next_ns; };
 std::vector<Timer> timers;
 uint64_t next_timer_ns = UINT64_MAX;
 
 uint8_t pins[64] = {0};
-struct Stepper { int step_pin = -1, dir_pin = -1; long long steps = 0; };
+uint8_t pins_before[64] = {0};    // level before the last change
+uint64_t pin_changed_ns[64] = {0};
+struct Stepper { int step_pin = -1, dir_pin = -1; long long steps = 0, dir_errors = 0; };
 Stepper steppers[8];
 int stepper_of_pin[64];
 
@@ -64,7 +71,7 @@ void fire_timers() {
         in_isr = true;
         uint64_t nxt = UINT64_MAX;
         for (auto &t : timers) {
-            while (t.next_ns <= vt_ns) { t.cb(); t.next_ns += t.period_ns; }
+            while (t.next_ns <= vt_ns) { isr_ns = 0; t.cb(); t.next_ns += t.period_ns; }
             if (t.next_ns < nxt) nxt = t.next_ns;
         }
         next_timer_ns = nxt;
@@ -104,15 +111,26 @@ uint32_t millis() { advance(CALL_COST_NS); return (uint32_t)(vt_ns / 1000000ULL)
 uint32_t micros() { advance(CALL_COST_NS); return (uint32_t)(vt_ns / 1000ULL); }
 void delay(uint32_t ms) { advance_to(vt_ns + (uint64_t)ms * 1000000ULL); }
 void delayMicroseconds(uint32_t us) { if (!in_isr) advance_to(vt_ns + (uint64_t)us * 1000ULL); }
-void delayNanoseconds(uint32_t) {}
+void delayNanoseconds(uint32_t ns) { if (in_isr) isr_ns += ns; else advance_to(vt_ns + ns); }
 void pinMode(uint8_t, uint8_t) {}
 
 void digitalWrite(uint8_t pin, uint8_t val) {
     if (pin >= 64) return;
+    uint64_t now = vt_ns + (in_isr ? isr_ns : 0);
     uint8_t old = pins[pin];
-    pins[pin] = val ? 1 : 0;
+    uint8_t v = val ? 1 : 0;
+    if (v != old) { pins_before[pin] = old; pin_changed_ns[pin] = now; }
+    pins[pin] = v;
     int s = stepper_of_pin[pin];
-    if (s >= 0 && !old && pins[pin]) steppers[s].steps += pins[steppers[s].dir_pin] ? 1 : -1;
+    if (s >= 0 && !old && v) {
+        int dp = steppers[s].dir_pin;
+        uint8_t dir = pins[dp];
+        if (now - pin_changed_ns[dp] < dir_setup_ns && pins_before[dp] != dir) {
+            dir = pins_before[dp];      // DIR changed too late: the old direction
+            steppers[s].dir_errors++;
+        }
+        steppers[s].steps += dir ? 1 : -1;
+    }
 }
 
 int HardwareSerialHost::available() {
@@ -164,6 +182,8 @@ void fw_run_until(uint64_t t_ns) {
 }
 uint64_t fw_now_ns() { return vt_ns; }
 long long fw_steps(int idx) { return steppers[idx].steps; }
+long long fw_dir_errors(int idx) { return steppers[idx].dir_errors; }
+void fw_set_dir_setup_ns(uint64_t ns) { dir_setup_ns = ns; }
 void fw_steps_all(long long *out, int n) { for (int i = 0; i < n; i++) out[i] = steppers[i].steps; }
 long fw_usb_messages() { return usb_messages; }
 // queue bytes for Serial1, the first arriving at t_ns, then one every byte_ns

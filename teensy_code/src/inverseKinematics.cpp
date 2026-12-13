@@ -26,7 +26,14 @@ float filteredTX = 0, filteredTY = 0;
 float lastFilteredTX = 0, lastFilteredTY = 0;
 float smoothedTargetDerivX = 0, smoothedTargetDerivY = 0;
 
+// While the ball is lost the filters decay towards 0 (the plate levels out). When
+// it comes back they restart from the new measurement: blending from 0 up to the
+// ball's position looked like a fast move to the D term and tilted the plate
+// several degrees (the "D kick on re-acquisition").
+bool wasFound = false;
+
 void resetPID() {
+    wasFound = false;
     errX_int = 0;
     lastErrX = 0;
     errY_int = 0;
@@ -73,17 +80,29 @@ float calculateArmAngle(int i, float pitch, float roll) {
 void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles) {
     float rawX = 0;
     float rawY = 0;
+    bool found = false;
 
     // Ball Bounds Checking
     if (ballData.is_found) {
         if (abs(ballData.x) <= PLATE_LIMIT_X && abs(ballData.y) <= PLATE_LIMIT_Y) {
             rawX = ballData.x;
             rawY = ballData.y;
+            found = true;
         } else {
             rawX = 0;
             rawY = 0;
         }
     }
+
+    if (found && !wasFound) {
+        filteredX = lastFilteredX = rawX;
+        filteredY = lastFilteredY = rawY;
+        filteredTX = lastFilteredTX = targetX;
+        filteredTY = lastFilteredTY = targetY;
+        smoothedDerivX = smoothedDerivY = 0;
+        smoothedTargetDerivX = smoothedTargetDerivY = 0;
+    }
+    wasFound = found;
 
     // EMA Filter
     filteredX = (ALPHA * rawX) + ((1.0f - ALPHA) * filteredX);

@@ -52,6 +52,7 @@ private:
 
     volatile float _accumulator = 0;
     volatile bool _stepPulseActive = false;
+    volatile bool _dirForward = true;   // level of the DIR pin (HIGH = forward)
 };
 
 #endif

@@ -198,10 +198,9 @@ def score(S, R):
 def dynamic(grid=None, seeds=(0, 1), runs=1, procs=16):
     import compare
     R = compare.real_summary()
-    # holding torque: below ~0.8 N m the twin loses the ball on most 60 mm steps,
-    # which the rig does not (screened beforehand), so only plausible values remain
-    grid = grid or dict(exposure_after_ts=[0.0, 0.5, 1.0], rolling_mm=[0.03, 0.1, 0.3],
-                        holding_torque_nm=[0.8, 1.0])
+    # holding torque is not fitted: it comes from the motor (twin_config), and the
+    # twin keeps the ball from ~0.25 N m up, so the metrics hardly constrain it
+    grid = grid or dict(exposure_after_ts=[0.0, 0.5, 1.0], rolling_mm=[0.03, 0.1, 0.3])
     keys = list(grid)
     combos = [dict(zip(keys, v)) for v in itertools.product(*grid.values())]
     jobs = [(c, s, runs, "_".join(f"{k}{v}" for k, v in c.items())) for c in combos for s in seeds]
