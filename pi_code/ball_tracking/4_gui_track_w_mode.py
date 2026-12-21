@@ -10,7 +10,8 @@ import os
 from collections import deque
 
 from ball_detector import (WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, EXPOSURE_US, REAL_BALL_DIAMETER_MM,
-                           create_tracker, load_undistort, start_camera)
+                           GAIN_MIN, GAIN_MAX, create_tracker, load_gain, load_undistort, save_gain,
+                           start_camera)
 
 def _on_sigterm(signum, frame):
     raise KeyboardInterrupt
@@ -152,6 +153,7 @@ map1, map2, new_K = load_undistort()
 FX, CX, CY = new_K[0, 0], new_K[0, 2], new_K[1, 2]
 EXPOSURE_S = min(EXPOSURE_US / 1e6, 1 / 60.0)   # the camera caps it at the frame time
 picam2  = start_camera()
+camera_gain = load_gain()
 tracker = create_tracker(new_K)
 
 send_packet(PACKET_TYPE_START, b'')
@@ -459,7 +461,7 @@ try:
             "1:CENTER  2:CIRCLE",
             "3:STAR    4:FIG.8",
             "5:CYCLE   6:BOUNCE",
-            "M:mask  D:snapshot  ESC:quit",
+            f"+/-:camera gain ({camera_gain:.0f})  M:mask  D:snapshot  ESC:quit",
         ]
         for hi, htxt in enumerate(hints):
             cv2.putText(frame, htxt,
@@ -489,6 +491,12 @@ try:
         key = cv2.waitKey(1) & 0xFF
         if key == 27:
             break
+        elif key in (ord('+'), ord('='), ord('-')):
+            # brighter / darker image for the room's light; kept for the next start
+            camera_gain = min(GAIN_MAX, max(GAIN_MIN, camera_gain + (-1.0 if key == ord('-') else 1.0)))
+            picam2.set_controls({"AnalogueGain": camera_gain})
+            save_gain(camera_gain)
+            print(f"camera gain {camera_gain:.0f}")
         elif key == ord('m'):
             show_mask = not show_mask
             if not show_mask:

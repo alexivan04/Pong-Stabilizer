@@ -23,6 +23,7 @@ Typical use:
     ball  = tracker.update(frame)      # BallState, positions in mm
 """
 import math
+import os
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -90,7 +91,23 @@ DARK_V        = 25      # pixels darker than this have meaningless saturation
 WIDTH, HEIGHT = 640, 480
 FRAMERATE     = 60
 EXPOSURE_US   = 20000   # same as 1_tune_color.py (the camera caps it at the 16.6 ms frame time)
-ANALOGUE_GAIN = 2.0
+ANALOGUE_GAIN = 2.0       # default; the GUI's +/- keys change it and save it in GAIN_FILE
+GAIN_FILE     = os.path.join(os.path.dirname(os.path.abspath(__file__)), "camera_gain.txt")
+GAIN_MIN, GAIN_MAX = 1.0, 16.0
+
+
+def load_gain():
+    """The camera gain saved by the GUI (for the room's light), else ANALOGUE_GAIN."""
+    try:
+        with open(GAIN_FILE) as f:
+            return min(GAIN_MAX, max(GAIN_MIN, float(f.read().strip())))
+    except (OSError, ValueError):
+        return ANALOGUE_GAIN
+
+
+def save_gain(gain):
+    with open(GAIN_FILE, "w") as f:
+        f.write(f"{gain:.1f}\n")
 
 REAL_BALL_DIAMETER_MM = 40.0
 
@@ -117,7 +134,7 @@ def start_camera():
     picam2.set_controls({
         "FrameDurationLimits": (int(1e6 / FRAMERATE), int(1e6 / FRAMERATE)),
         "ExposureTime": EXPOSURE_US,
-        "AnalogueGain": ANALOGUE_GAIN,
+        "AnalogueGain": load_gain(),
         "AeEnable":  False,
         "AwbEnable": False,
     })
