@@ -1,0 +1,194 @@
+BNC: rhythm 5.5 Hz, 7.0 mm
+BNC: bounce at 12 deg, launch 1000 mm/s (43.7 mm up), apex target 40 mm, e 0.75
+BNC: CENTRE at 2.00 s
+BNC: CALIB at 6.16 s
+BNC: height scale 0.959 (camera 45.6 mm for 44 mm of plate)
+BNC: CENTRE at 13.16 s
+BNC: launch 1 at 16.69 s (ball -2.3, 2.6 mm, ref 190.2 mm, steer 0.00, 0.00 deg)
+BNC: BOUNCE at 16.69 s
+BNC: rhythm: ball -2, 3 mm, 0, 0 mm/s, apex 52 mm -> tilt 0.1, -0.2 deg
+BNC: rhythm: ball 7, 1 mm, -9, -13 mm/s, apex 50 mm -> tilt -0.2, 0.5 deg
+BNC: rhythm: ball -1, -6 mm, -8, -7 mm/s, apex 43 mm -> tilt 0.4, 0.8 deg
+BNC: rhythm: ball -7, -10 mm, -8, -4 mm/s, apex 52 mm -> tilt 0.9, 1.1 deg
+BNC: rhythm: ball -16, -13 mm, -20, -6 mm/s, apex 52 mm -> tilt 2.5, 1.8 deg
+BNC: rhythm: ball -12, -10 mm, 30, 22 mm/s, apex 59 mm -> tilt 0.1, 0.5 deg
+BNC: height -> 35 mm (5.88 Hz) over 0.5 s
+BNC: rhythm: ball 10, 2 mm, 30, 3 mm/s, apex 57 mm -> tilt -1.7, 0.5 deg
+BNC: height -> 30 mm (6.35 Hz) over 0.5 s
+BNC: height -> 25 mm (6.96 Hz) over 0.8 s
+BNC: rhythm: ball 5, -16 mm, -19, -22 mm/s, apex 44 mm -> tilt 0.9, 3.2 deg
+BNC: height -> 30 mm (6.35 Hz) over 0.3 s
+BNC: height -> 25 mm (6.96 Hz) over 0.4 s
+BNC: rhythm: ball 4, -5 mm, 3, 47 mm/s, apex 44 mm -> tilt -0.2, -0.6 deg
+BNC: rhythm: ball 3, 3 mm, -7, 8 mm/s, apex 29 mm -> tilt 0.3, 0.6 deg
+BNC: rhythm: ball -7, 3 mm, -24, -5 mm/s, apex 35 mm -> tilt 2.0, 1.2 deg
+BNC: height -> 30 mm (6.35 Hz) over 0.5 s
+BNC: height -> 25 mm (6.96 Hz) over 0.3 s
+BNC: height -> 30 mm (6.35 Hz) over 0.4 s
+BNC: rhythm: ball -8, 1 mm, 21, 4 mm/s, apex 37 mm -> tilt 0.1, 0.8 deg
+BNC: height -> 25 mm (6.96 Hz) over 0.3 s
+BNC: height -> 30 mm (6.35 Hz) over 0.4 s
+BNC: height -> 35 mm (5.88 Hz) over 0.7 s
+BNC: rhythm: ball 5, 6 mm, 14, 10 mm/s, apex 35 mm -> tilt -0.6, 0.1 deg
+BNC: height -> 30 mm (6.35 Hz) over 0.3 s
+BNC: height -> 35 mm (5.88 Hz) over 0.5 s
+BNC: height -> 40 mm (5.50 Hz) over 0.9 s
+BNC: rhythm: ball 8, 9 mm, -1, -6 mm/s, apex 33 mm -> tilt -0.2, 0.5 deg
+BNC: rhythm: ball -2, 3 mm, -23, -3 mm/s, apex 46 mm -> tilt 1.5, 0.7 deg
+BNC: rhythm: ball -9, -5 mm, -12, -20 mm/s, apex 45 mm -> tilt 1.7, 2.1 deg
+BNC: rhythm: ball -2, -8 mm, 46, 5 mm/s, apex 50 mm -> tilt -1.6, 1.3 deg
+BNC: rhythm: ball 11, -5 mm, -5, 6 mm/s, apex 52 mm -> tilt -0.2, 1.1 deg
+BNC: rhythm: ball -5, -1 mm, -7, 5 mm/s, apex 64 mm -> tilt 1.1, 1.0 deg
+BNC: height -> 45 mm (5.19 Hz) over 0.5 s
+BNC: rhythm: ball -2, 1 mm, -5, 11 mm/s, apex 56 mm -> tilt 0.8, 0.5 deg
+BNC: height -> 50 mm (4.92 Hz) over 0.7 s
+BNC: height -> 55 mm (4.69 Hz) over 1.0 s
+BNC: rhythm: ball -9, 9 mm, -17, 9 mm/s, apex 65 mm -> tilt 1.9, 0.0 deg
+BNC: rhythm: ball -10, 5 mm, 11, -10 mm/s, apex 78 mm -> tilt 0.8, 1.0 deg
+BNC: height -> 60 mm (4.49 Hz) over 0.6 s
+BNC: height -> 65 mm (4.31 Hz) over 0.9 s
+BNC: rhythm: ball 3, 8 mm, 37, 12 mm/s, apex 69 mm -> tilt -1.0, -0.1 deg
+BNC: height -> 60 mm (4.49 Hz) over 0.3 s
+BNC: height -> 65 mm (4.31 Hz) over 0.7 s
+BNC: height -> 60 mm (4.49 Hz) over 0.3 s
+BNC: height -> 65 mm (4.31 Hz) over 0.5 s
+BNC: rhythm: ball 12, 7 mm, 5, -7 mm/s, apex 75 mm -> tilt -0.2, 0.7 deg
+BNC: rhythm: ball 13, -1 mm, 2, -8 mm/s, apex 71 mm -> tilt -0.2, 1.0 deg
+BNC: rhythm: ball 13, 2 mm, -9, 5 mm/s, apex 87 mm -> tilt 0.0, 0.4 deg
+BNC: rhythm: ball -1, 1 mm, -36, -16 mm/s, apex 87 mm -> tilt 1.7, 1.2 deg
+BNC: rhythm: ball -10, 3 mm, -2, 27 mm/s, apex 94 mm -> tilt 0.9, -0.5 deg
+BNC: rhythm: ball -10, 12 mm, -2, -12 mm/s, apex 98 mm -> tilt 1.0, 0.4 deg
+BNC: rhythm: ball -6, -0 mm, 13, -19 mm/s, apex 88 mm -> tilt 0.3, 1.3 deg
+BNC: height -> 70 mm (4.16 Hz) over 0.5 s
+BNC: rhythm: ball 7, -3 mm, 14, 2 mm/s, apex 86 mm -> tilt -0.3, 0.6 deg
+BNC: height -> 75 mm (4.02 Hz) over 0.8 s
+BNC: height -> 80 mm (3.89 Hz) over 1.1 s
+BNC: rhythm: ball 8, -6 mm, -8, -15 mm/s, apex 83 mm -> tilt 0.4, 1.4 deg
+BNC: height -> 85 mm (3.77 Hz) over 1.3 s
+BNC: rhythm: ball 2, -9 mm, -4, 12 mm/s, apex 93 mm -> tilt 0.5, 0.6 deg
+BNC: rhythm: ball -4, 1 mm, -31, -0 mm/s, apex 92 mm -> tilt 1.6, 0.7 deg
+BNC: rhythm: ball -12, -12 mm, 8, -24 mm/s, apex 109 mm -> tilt 0.7, 1.9 deg
+BNC: rhythm: ball 2, -12 mm, 22, 16 mm/s, apex 102 mm -> tilt -0.3, 0.7 deg
+BNC: rhythm: ball 17, -2 mm, 20, 6 mm/s, apex 106 mm -> tilt -0.8, 0.7 deg
+BNC: rhythm: ball 15, -6 mm, -4, -7 mm/s, apex 99 mm -> tilt -0.1, 1.3 deg
+BNC: rhythm: ball 19, -4 mm, 11, 12 mm/s, apex 119 mm -> tilt -0.8, 0.6 deg
+BNC: rhythm: ball 7, -6 mm, -45, -9 mm/s, apex 111 mm -> tilt 1.4, 1.4 deg
+BNC: rhythm: ball 1, -13 mm, -14, 0 mm/s, apex 113 mm -> tilt 0.5, 1.5 deg
+BNC: height -> 80 mm (3.89 Hz) over 0.5 s
+BNC: rhythm: ball -11, -9 mm, -37, 4 mm/s, apex 119 mm -> tilt 1.7, 1.3 deg
+BNC: height -> 85 mm (3.77 Hz) over 0.3 s
+BNC: height -> 80 mm (3.89 Hz) over 0.5 s
+BNC: rhythm: ball -22, -12 mm, -12, -3 mm/s, apex 98 mm -> tilt 1.5, 1.7 deg
+BNC: height -> 85 mm (3.77 Hz) over 0.3 s
+BNC: height -> 90 mm (3.67 Hz) over 0.6 s
+BNC: height -> 95 mm (3.57 Hz) over 0.9 s
+BNC: rhythm: ball -25, -10 mm, 4, 10 mm/s, apex 95 mm -> tilt 1.2, 1.3 deg
+BNC: height -> 100 mm (3.48 Hz) over 1.1 s
+BNC: rhythm: ball -9, -8 mm, 37, -8 mm/s, apex 126 mm -> tilt -0.4, 1.8 deg
+BNC: height -> 105 mm (3.39 Hz) over 1.3 s
+BNC: rhythm: ball 3, -12 mm, 11, -9 mm/s, apex 116 mm -> tilt 0.1, 2.0 deg
+BNC: rhythm: ball 1, -24 mm, -12, -29 mm/s, apex 130 mm -> tilt 0.9, 3.0 deg
+BNC: rhythm: ball -6, -23 mm, -2, 29 mm/s, apex 128 mm -> tilt 0.8, 1.4 deg
+BNC: rhythm: ball 2, -4 mm, 19, 42 mm/s, apex 148 mm -> tilt -0.1, 0.5 deg
+BNC: rhythm: ball 11, 12 mm, 14, 18 mm/s, apex 135 mm -> tilt -0.2, 0.7 deg
+BNC: rhythm: ball 9, 16 mm, -15, 7 mm/s, apex 138 mm -> tilt 0.7, 0.9 deg
+BNC: rhythm: ball 0, 16 mm, -24, -7 mm/s, apex 129 mm -> tilt 1.2, 1.2 deg
+BNC: rhythm: ball -6, 10 mm, 0, -14 mm/s, apex 171 mm -> tilt 0.6, 1.5 deg
+BNC: rhythm: ball 1, 3 mm, 18, -12 mm/s, apex 129 mm -> tilt -0.1, 1.7 deg
+BNC: rhythm: ball 3, 1 mm, -6, 3 mm/s, apex 111 mm -> tilt 0.6, 1.3 deg
+BNC: rhythm: ball 10, -5 mm, 11, -18 mm/s, apex 131 mm -> tilt -0.2, 2.1 deg
+BNC: height -> 110 mm (3.32 Hz) over 0.5 s
+BNC: height -> 115 mm (3.24 Hz) over 0.9 s
+BNC: rhythm: ball 8, -8 mm, -17, -3 mm/s, apex 125 mm -> tilt 0.6, 1.8 deg
+BNC: height -> 120 mm (3.18 Hz) over 1.2 s
+BNC: rhythm: ball 4, -12 mm, 2, -10 mm/s, apex 127 mm -> tilt 0.2, 2.1 deg
+BNC: rhythm: ball 8, -23 mm, 13, -25 mm/s, apex 151 mm -> tilt -0.3, 2.8 deg
+BNC: rhythm: ball 2, -21 mm, -31, 16 mm/s, apex 165 mm -> tilt 1.1, 1.7 deg
+BNC: rhythm: ball -13, -5 mm, -12, 30 mm/s, apex 142 mm -> tilt 1.0, 1.0 deg
+BNC: rhythm: ball -12, 8 mm, 3, 25 mm/s, apex 158 mm -> tilt 0.6, 0.8 deg
+BNC: rhythm: ball -16, 19 mm, -15, 23 mm/s, apex 144 mm -> tilt 1.3, 0.5 deg
+BNC: rhythm: ball -23, 31 mm, -5, 22 mm/s, apex 139 mm -> tilt 1.2, 0.1 deg
+BNC: rhythm: ball -23, 38 mm, 3, -1 mm/s, apex 157 mm -> tilt 1.1, 0.4 deg
+BNC: rhythm: ball -15, 29 mm, 25, -18 mm/s, apex 134 mm -> tilt 0.4, 1.0 deg
+BNC: rhythm: ball 2, 14 mm, 37, -59 mm/s, apex 186 mm -> tilt -0.4, 2.4 deg
+BNC: rhythm: ball 13, -12 mm, 20, -42 mm/s, apex 158 mm -> tilt -0.2, 2.6 deg
+BNC: rhythm: ball 15, -23 mm, -8, -8 mm/s, apex 152 mm -> tilt 0.5, 2.0 deg
+BNC: rhythm: ball -2, -20 mm, -38, 17 mm/s, apex 165 mm -> tilt 1.7, 1.3 deg
+BNC: rhythm: ball -12, -15 mm, -11, -7 mm/s, apex 155 mm -> tilt 1.2, 2.0 deg
+BNC: rhythm: ball -15, -18 mm, 1, 7 mm/s, apex 126 mm -> tilt 1.0, 1.7 deg
+BNC: height -> 115 mm (3.24 Hz) over 0.5 s
+BNC: height -> 120 mm (3.18 Hz) over 0.3 s
+BNC: rhythm: ball -12, -14 mm, 9, 6 mm/s, apex 136 mm -> tilt 0.8, 1.7 deg
+BNC: height -> 125 mm (3.11 Hz) over 0.5 s
+BNC: height -> 130 mm (3.05 Hz) over 0.9 s
+BNC: height -> 135 mm (2.99 Hz) over 1.3 s
+BNC: height -> 140 mm (2.94 Hz) over 1.7 s
+BNC: rhythm: ball 1, -6 mm, 27, 18 mm/s, apex 151 mm -> tilt 0.0, 1.2 deg
+BNC: rhythm: ball 19, 6 mm, 39, 29 mm/s, apex 171 mm -> tilt -0.8, 0.6 deg
+BNC: rhythm: ball 36, 29 mm, 17, 46 mm/s, apex 195 mm -> tilt -0.6, -0.4 deg
+BNC: rhythm: ball 31, 47 mm, -25, 5 mm/s, apex 189 mm -> tilt 0.5, 0.2 deg
+BNC: rhythm: ball 14, 35 mm, -33, -24 mm/s, apex 211 mm -> tilt 1.0, 1.1 deg
+BNC: rhythm: ball -9, 17 mm, -51, -43 mm/s, apex 191 mm -> tilt 2.0, 1.9 deg
+BNC: rhythm: ball -22, 1 mm, -12, -17 mm/s, apex 166 mm -> tilt 1.3, 1.5 deg
+BNC: rhythm: ball -21, 2 mm, 6, 13 mm/s, apex 193 mm -> tilt 0.9, 0.7 deg
+BNC: height -> 135 mm (2.99 Hz) over 0.5 s
+BNC: rhythm: ball -18, 14 mm, 4, 19 mm/s, apex 190 mm -> tilt 0.9, 0.3 deg
+BNC: height -> 125 mm (3.11 Hz) over 1.4 s
+BNC: height -> 110 mm (3.32 Hz) over 2.8 s
+BNC: height -> 105 mm (3.39 Hz) over 3.1 s
+BNC: height -> 95 mm (3.57 Hz) over 4.0 s
+BNC: rhythm: ball -22, 8 mm, -20, -60 mm/s, apex 233 mm -> tilt 1.7, 2.4 deg
+BNC: height -> 85 mm (3.77 Hz) over 4.8 s
+BNC: height -> 80 mm (3.89 Hz) over 5.2 s
+BNC: height -> 70 mm (4.16 Hz) over 6.0 s
+BNC: height -> 65 mm (4.31 Hz) over 6.4 s
+BNC: height -> 55 mm (4.69 Hz) over 7.2 s
+BNC: rhythm: ball -33, -10 mm, -12, -22 mm/s, apex 173 mm -> tilt 1.9, 1.9 deg
+BNC: rhythm: ball -33, -7 mm, 4, 35 mm/s, apex 155 mm -> tilt 1.7, 0.3 deg
+BNC: height -> 50 mm (4.92 Hz) over 6.1 s
+BNC: rhythm: ball -29, 5 mm, 6, 9 mm/s, apex 136 mm -> tilt 1.7, 0.7 deg
+BNC: height -> 45 mm (5.19 Hz) over 6.4 s
+BNC: height -> 40 mm (5.50 Hz) over 6.6 s
+BNC: height -> 35 mm (5.88 Hz) over 6.9 s
+BNC: height -> 25 mm (6.96 Hz) over 7.7 s
+BNC: height -> 20 mm (7.78 Hz) over 7.9 s
+BNC: rhythm: ball -17, -2 mm, 22, -18 mm/s, apex 144 mm -> tilt 1.1, 1.7 deg
+BNC: height -> 15 mm (8.98 Hz) over 7.4 s
+BNC: rhythm: ball 2, -10 mm, 37, -11 mm/s, apex 131 mm -> tilt -0.1, 1.9 deg
+BNC: rhythm: ball 10, -14 mm, -0, -9 mm/s, apex 115 mm -> tilt 0.7, 2.2 deg
+BNC: rhythm: ball 12, -9 mm, 7, 20 mm/s, apex 84 mm -> tilt 0.1, 1.0 deg
+BNC: rhythm: ball 12, 0 mm, -1, 15 mm/s, apex 73 mm -> tilt 0.2, 0.7 deg
+BNC: rhythm: ball 12, 1 mm, 2, -13 mm/s, apex 54 mm -> tilt -0.3, 1.9 deg
+BNC: rhythm: ball 12, 0 mm, 1, 8 mm/s, apex 48 mm -> tilt -0.5, 1.0 deg
+BNC: rhythm: ball 5, 2 mm, -29, -12 mm/s, apex 53 mm -> tilt 1.2, 1.7 deg
+BNC: rhythm: ball -2, -4 mm, -0, -2 mm/s, apex 43 mm -> tilt 0.4, 1.7 deg
+BNC: rhythm: ball -1, -3 mm, 6, 4 mm/s, apex 38 mm -> tilt -0.0, 1.5 deg
+BNC: rhythm: ball 1, -1 mm, 3, 4 mm/s, apex 31 mm -> tilt 0.0, 1.3 deg
+BNC: rhythm: ball 5, 7 mm, 1, 22 mm/s, apex 35 mm -> tilt -0.3, -0.2 deg
+BNC: rhythm: ball 5, 12 mm, 1, -2 mm/s, apex 28 mm -> tilt -0.4, 0.4 deg
+BNC: rhythm: ball 5, 6 mm, -9, -14 mm/s, apex 29 mm -> tilt -0.1, 1.3 deg
+BNC: rhythm: ball -5, -4 mm, -13, -14 mm/s, apex 23 mm -> tilt 0.9, 2.0 deg
+BNC: rhythm: ball -4, -8 mm, 13, 3 mm/s, apex 23 mm -> tilt -0.3, 1.6 deg
+BNC: rhythm: ball -2, 5 mm, -1, 34 mm/s, apex 31 mm -> tilt 0.3, -0.8 deg
+BNC: rhythm: ball 0, 9 mm, 15, -4 mm/s, apex 22 mm -> tilt -0.6, 0.5 deg
+BNC: rhythm: ball 6, 4 mm, 1, -14 mm/s, apex 26 mm -> tilt -0.4, 1.2 deg
+BNC: rhythm: ball 6, 5 mm, -9, -1 mm/s, apex 26 mm -> tilt -0.1, 0.4 deg
+BNC: height -> 20 mm (7.78 Hz) over 0.5 s
+BNC: rhythm: ball -2, 0 mm, -14, -14 mm/s, apex 24 mm -> tilt 0.8, 1.3 deg
+BNC: height -> 25 mm (6.96 Hz) over 0.9 s
+BNC: height -> 20 mm (7.78 Hz) over 0.3 s
+BNC: height -> 25 mm (6.96 Hz) over 0.7 s
+BNC: height -> 30 mm (6.35 Hz) over 1.1 s
+BNC: rhythm: ball -6, -8 mm, 7, -22 mm/s, apex 18 mm -> tilt 0.1, 2.5 deg
+BNC: height -> 35 mm (5.88 Hz) over 1.5 s
+BNC: height -> 40 mm (5.50 Hz) over 1.9 s
+BNC: rhythm: ball -3, -8 mm, 6, 15 mm/s, apex 29 mm -> tilt 0.1, 0.8 deg
+BNC: rhythm: ball 5, 5 mm, 17, 23 mm/s, apex 37 mm -> tilt -1.2, -0.5 deg
+BNC: rhythm: ball 7, 11 mm, -6, 1 mm/s, apex 34 mm -> tilt -0.4, -0.1 deg
+BNC: rhythm: ball -3, 5 mm, -17, -15 mm/s, apex 55 mm -> tilt 1.0, 0.9 deg
+BNC: rhythm: ball -2, -10 mm, 11, -32 mm/s, apex 47 mm -> tilt -0.4, 3.0 deg
+BNC: rhythm: ball -8, -11 mm, -29, 16 mm/s, apex 53 mm -> tilt 2.1, 1.0 deg
+BNC: stop (pattern change) after 257 hops
+BNC: LOWER at 74.95 s
+BNC: CENTRE at 75.85 s
+BNC: session ends at 76.5 s (pattern change)
