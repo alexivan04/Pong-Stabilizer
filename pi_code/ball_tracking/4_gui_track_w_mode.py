@@ -12,6 +12,7 @@ from collections import deque
 from ball_detector import (WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, EXPOSURE_US, REAL_BALL_DIAMETER_MM,
                            GAIN_MIN, GAIN_MAX, create_tracker, load_gain, load_undistort, save_gain,
                            start_camera)
+from gui_window import GuiWindow
 
 def _on_sigterm(signum, frame):
     raise KeyboardInterrupt
@@ -182,10 +183,11 @@ picam2  = start_camera()
 camera_gain = load_gain()
 tracker = create_tracker(new_K)
 
+window  = GuiWindow("Ball Tracking", WIDTH, HEIGHT)   # its own process: a big window doesn't slow the tracking
+
 send_packet(PACKET_TYPE_START, b'')
 isStarted   = False
 show_mask   = False
-mouse_ready = False
 
 # ─────────────────────────────────────────────────────────────
 # PATTERN VISUALIZER
@@ -527,7 +529,7 @@ try:
             "1:CENTER  2:CIRCLE",
             "3:STAR    4:FIG.8",
             "5:CYCLE   6:BOUNCE  [ ]:height",
-            f"+/-:camera gain ({camera_gain:.0f})  M:mask  D:snapshot  ESC:quit",
+            f"+/-:camera gain ({camera_gain:.0f})  M:mask  D:snapshot  F:full screen  ESC:quit",
         ]
         for hi, htxt in enumerate(hints):
             cv2.putText(frame, htxt,
@@ -542,10 +544,7 @@ try:
                                ball_x_mm=X_real, ball_y_mm=Y_real,
                                ball_found=bool(is_found))
 
-        cv2.imshow("Ball Tracking", frame)
-        if not mouse_ready:
-            cv2.setMouseCallback("Ball Tracking", on_mouse)   # needs the window
-            mouse_ready = True
+        window.show(frame)
         if log_file is not None:
             now = time.time()
             log_file.write(f"{now:.3f},{is_found},{X_real:.1f},{Y_real:.1f},{Z_depth:.1f},"
@@ -554,10 +553,9 @@ try:
             if now - last_log_frame >= 2.0:
                 last_log_frame = now
                 cv2.imwrite(os.path.join(LOG_DIR, "latest.jpg"), frame)
-        if show_mask and tracker.mask is not None:
-            cv2.imshow("Mask", tracker.mask)
+        window.show_mask(tracker.mask if show_mask else None)
 
-        key = cv2.waitKey(1) & 0xFF
+        key = window.poll(on_mouse)
         if key == 27:
             break
         elif key in (ord('+'), ord('='), ord('-')):
@@ -570,8 +568,6 @@ try:
             set_bounce_height(bounce_height + (BOUNCE_H_STEP if key == ord(']') else -BOUNCE_H_STEP))
         elif key == ord('m'):
             show_mask = not show_mask
-            if not show_mask:
-                cv2.destroyWindow("Mask")
         elif key == ord('d'):
             stamp = time.strftime("%Y%m%d_%H%M%S")
             cv2.imwrite(f"snapshot_{stamp}_frame.png", clean_frame)
@@ -623,4 +619,4 @@ finally:
         ser.close()
     if log_file is not None:
         log_file.close()
-    cv2.destroyAllWindows()
+    window.close()

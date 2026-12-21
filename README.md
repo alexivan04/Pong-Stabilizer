@@ -130,6 +130,7 @@ Pong-Stabilizer/
 │       ├── 4_gui_track_pid.py    tracker with live PID sliders
 │       ├── 4_headless_track.py   tracker without GUI
 │       ├── 5_test_runner.py      automated test protocol (separate from the trackers)
+│       ├── gui_window.py         the tracker's window, in its own process (any size without slowing the tracking)
 │       ├── bounce_run.py         recorded BOUNCE run without the GUI (frames + Teensy log)
 │       ├── 1_tune_color.py       HSV slider tuner (only for DETECTOR_MODE = "sliders")
 │       ├── hsv_values.txt        HSV window for slider mode
@@ -219,6 +220,7 @@ tracker is started.
    | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. The panel shows the state, hops, apex, tilt and the ball's height. Any other key hands back to balancing |
    | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the panel's slider). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "hops/s" equal to the plate's means the ball follows |
    | `+` `-` | camera gain up / down (for the room's light; saved in `camera_gain.txt` and used at the next start; default 2) |
+   | `f` | full screen on / off (the window can also be resized freely; both are remembered) |
    | `m` | show / hide the detection mask |
    | `d` | save a snapshot (`snapshot_<time>_frame.png` + `_mask.png`) |
    | `Esc` | quit |
