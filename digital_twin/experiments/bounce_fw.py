@@ -64,6 +64,7 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
     t0 = d.time
     placed = False
     apex, cur, airborne, hop_t = [], 0.0, False, []
+    rx, counts = b"", []       # (t, hops counted by the firmware) from its status packets
     todo, max_arm = [list(h) for h in heights], 0.0
     drift, max_lost = 0.0, 0
     lost_at = None
@@ -76,6 +77,11 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
         while todo and tr >= todo[0][0]:
             lnk.send(7, __import__("struct").pack("<f", todo.pop(0)[1]))
         max_arm = max(max_arm, float(np.max(tw.arm_deg())))
+        rx += tw.fw.read()
+        while (k := rx.find(b"\xaa\x06\x2c")) >= 0 and len(rx) >= k + 49:
+            v = __import__("struct").unpack("<BBHHHfffffffff", rx[k + 3:k + 47])
+            counts.append((tr, v[2], v[3], v[6], v[13]))
+            rx = rx[k + 49:]
         if default_fw and not sent_on and tr >= pattern_on_s:
             lnk.send(4, bytes([7])); sent_on = True
         if default_fw and pattern_off_s and not sent_off and tr >= pattern_off_s:
@@ -140,11 +146,20 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
         viewer.close()
     ap = np.array(apex) if apex else np.array([0.0])
     by_h = []
+    def counted(t1, t2):
+        c = [v for v in counts if t1 <= v[0] <= t2]
+        return sum(max(0, b[2] - a[2]) for a, b in zip(c, c[1:]))
+    hop_check = []     # per height: real hops, counted hops, real apex, the firmware's apex
+    for i, (t1, h) in enumerate(heights):
+        t2 = heights[i + 1][0] if i + 1 < len(heights) else seconds
+        ap_ = [v for v, th in zip(apex, hop_t) if t1 <= th <= t2]
+        fa = [v[3] for v in counts if (t1 + t2) / 2 <= v[0] <= t2]
+        hop_check.append((h, len(ap_), counted(t1, t2), round(float(np.median(ap_[len(ap_) // 2:] or [0])), 1), round(float(np.median(fa or [0])), 1)))
     for i, (t1, h) in enumerate(heights):   # the hops once settled at each height
         t2 = heights[i + 1][0] if i + 1 < len(heights) else seconds
         a = [v for v, th in zip(apex, hop_t) if t1 + 0.5 * (t2 - t1) < th <= t2]
         by_h.append((h, len(a) / (0.5 * (t2 - t1)), *(np.percentile(a, [10, 50, 90]) if a else (0, 0, 0))))
-    return dict(bounces=len(apex), first_hop_at=round(hop_t[0], 2) if hop_t else None,
+    return dict(bounces=len(apex), counted=counted(0, seconds), hop_check=hop_check, first_hop_at=round(hop_t[0], 2) if hop_t else None,
                 apex_median=round(float(np.median(ap)), 1),
                 apex_p10_p90=(round(float(np.percentile(ap, 10)), 1), round(float(np.percentile(ap, 90)), 1)),
                 by_height=[tuple(round(float(v), 1) for v in b) for b in by_h], max_arm_deg=round(max_arm, 1),

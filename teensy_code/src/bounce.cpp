@@ -187,11 +187,14 @@ static float vibCycles(float t) {
     if (tau < glDur) return glC0 + glF0 * tau + (glF1 - glF0) * tau * tau / (2.0f * glDur);
     return glC0 + (glF0 + glF1) / 2.0f * glDur + glF1 * (tau - glDur);
 }
+// cycles since the launch (vibCycles restarts near 0 at every change of height)
+static int glWhole = 0;
+static float vibCyclesTotal(float t) { return glWhole + vibCycles(t); }
 static float vibHeight(float t) { return H_BASE_MM * sq(VIB_HZ / vibHz(t)); }
 static void glideTo(float t, float h) {
     float f = vibHz(t), c = vibCycles(t);
     glDur = max(0.3f, fabsf(h - vibHeight(t)) / H_RATE_MM_S);
-    glF0 = f; glF1 = hzFor(h); glC0 = c - floorf(c); glT0 = t; glTarget = h;
+    glF0 = f; glF1 = hzFor(h); glWhole += (int)floorf(c); glC0 = c - floorf(c); glT0 = t; glTarget = h;
 }
 static float vibZ(float t) {
     if (t <= vibT0) return 0;
@@ -493,7 +496,71 @@ static const char *STATE_NAME[] = {"RISE", "CENTRE", "BOUNCE", "LOWER", "PARK", 
 
 static int launches = 0, hops = 0, bestHops = 0;
 static uint8_t stopReason = 0;          // 0 -, 1 resting, 2 lost, 3 strayed, 4 pattern change
-static float apexLast = 0, flightTop = 0; static bool inAir = false;
+static float apexLast = 0;      // the bounce height as the camera sees it, mm, from the fit below
+
+// ---- the hop counter ----
+// A locked ball lands once per plate cycle. One frame's height is too noisy to
+// see a landing, so each cycle is judged from the HC_SPAN cycles of frames around
+// it: how strongly the height swings at the plate's frequency (hopping every
+// cycle) and at half of it (a hop over two cycles, 4x as high). A resting ball
+// has neither.
+const float HC_SPAN = 4.0f;
+const float HC_SWING = 0.60f;           // swing / bounce height as set (15-140 mm on the twin)
+const int   HC_N = 160;                 // frames kept: HC_SPAN cycles at 60 fps down to 2.9 Hz, and spare
+static float hcC[HC_N], hcH[HC_N]; static int hcHead = 0, hcCount = 0;
+static int  hcNext = 0;                 // the next cycle to judge
+static bool hcHalf = false;             // one cycle of a two-cycle hop has passed
+static void hopsReset() {
+    hops = 0; apexLast = 0; hcHead = hcCount = hcNext = 0; hcHalf = false;
+}
+// swing (amplitude) of the height at freq (per plate cycle) over cycles [c0, c1]
+static float swingAt(float freq, float c0, float c1, int &n) {
+    // least squares of h = a + b cos + c sin: the frames don't fill whole cycles evenly
+    float S[3][3] = {{0}}, r[3] = {0};
+    n = 0;
+    for (int i = 0; i < hcCount; i++) {
+        if (hcC[i] < c0 || hcC[i] > c1) continue;
+        float w = 2.0f * PI * freq * (hcC[i] - c0);
+        float u[3] = {1.0f, cosf(w), sinf(w)};
+        for (int j = 0; j < 3; j++) { r[j] += u[j] * hcH[i]; for (int k = 0; k < 3; k++) S[j][k] += u[j] * u[k]; }
+        n++;
+    }
+    if (n < 6) return 0;
+    for (int c = 0; c < 3; c++) {       // Gauss-Jordan (S is positive definite)
+        if (S[c][c] < 1e-3f) return 0;
+        for (int j = 0; j < 3; j++) if (j != c) {
+            float m = S[j][c] / S[c][c];
+            for (int k = c; k < 3; k++) S[j][k] -= m * S[c][k];
+            r[j] -= m * r[c];
+        }
+    }
+    float b = r[1] / S[1][1], c = r[2] / S[2][2];
+    return sqrtf(b * b + c * c);
+}
+static void countHops(float tMeas, float hAbove) {
+    float c = vibCyclesTotal(tMeas);
+    if (c < 0) return;
+    hcC[hcHead] = c; hcH[hcHead] = hAbove;
+    hcHead = (hcHead + 1) % HC_N;
+    if (hcCount < HC_N) hcCount++;
+    while (c >= hcNext + 0.5f + HC_SPAN / 2) {
+        float mid = hcNext + 0.5f;
+        int n;
+        float a1 = swingAt(1.0f, mid - HC_SPAN / 2, mid + HC_SPAN / 2, n);
+        float a2 = swingAt(0.5f, mid - HC_SPAN / 2, mid + HC_SPAN / 2, n);
+        hcNext++;
+        float expect = HC_SWING * vibHeight(tMeas);
+        if (max(a1, a2) < 0.35f * expect) { hcHalf = false; continue; }   // not hopping
+        if (a2 > a1) {                                                   // every other cycle
+            hcHalf = !hcHalf;
+            if (hcHalf) continue;
+        } else {
+            hcHalf = false;
+            apexLast += (apexLast == 0 ? 1.0f : 0.2f) * (a1 / HC_SWING - apexLast);
+        }
+        hops++; bestHops = max(bestHops, hops);
+    }
+}
 static float zcRef = 0, zScale = 1.0f; static bool calibrated = false;
 
 static void sendStatus(uint8_t state, float t) {
@@ -605,17 +672,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
             // +-5 mm), which a ball bouncing at ~40 mm passes every hop
             if (hAbove > 15.0f || tMeas < tLaunch + 0.5f) lastAirT = t;
             apexWin = max(apexWin, hAbove);
-            // hops: up past 60 % of the last apex (10-25 mm), then back under 35 %
-            // of this one's top (at 60 fps a frame rarely catches the ball lower)
-            if (tMeas > tLaunch + T1 + T2 + 0.05f) {
-                // (capped: a noisy frame must not raise them out of reach)
-                if (hAbove > constrain(0.6f * apexLast, 10.0f, 25.0f)) inAir = true;
-                if (inAir) flightTop = max(flightTop, hAbove);
-                if (inAir && hAbove < constrain(0.35f * flightTop, 4.0f, 15.0f)) {
-                    inAir = false; hops++; bestHops = max(bestHops, hops);
-                    apexLast = flightTop; flightTop = 0;
-                }
-            }
+            countHops(tMeas, hAbove);
         }
         if (false) {
             float tMeas = 0;
@@ -666,7 +723,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                 lastMarkTI = tLaunch + T1 + T2;
 #ifndef BNC_STROKES
                 vibT0 = tLaunch + T1 + T2 + 0.02f; vibStopT = 1e9f;
-                glT0 = vibT0; glC0 = 0; glDur = 1; glF0 = glF1 = VIB_HZ; glTarget = H_BASE_MM;
+                glT0 = vibT0; glC0 = 0; glWhole = 0; glDur = 1; glF0 = glF1 = VIB_HZ; glTarget = H_BASE_MM;
                 nMean = 0; lastAirT = t; lastSteerT = 0; nXY = 0;
 #endif
                 // the launch tilt: a raised-cosine pulse peaking at the end of the
@@ -688,7 +745,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
 #endif
                 hCmd = H_TARGET_MM; flightMax = 0;
                 fStart(t);
-                launches++; hops = 0; inAir = false; flightTop = 0; apexLast = 0; stopReason = 0;
+                launches++; hopsReset(); stopReason = 0;
                 Serial.printf("BNC: launch %d at %.2f s (ball %.1f, %.1f mm, ref %.1f mm, steer %.2f, %.2f deg)\n",
                               launches, t, ballData.x, ballData.y, zcRef, steerToX * 180 / PI, steerToY * 180 / PI);
                 enter(S_BOUNCE, t);

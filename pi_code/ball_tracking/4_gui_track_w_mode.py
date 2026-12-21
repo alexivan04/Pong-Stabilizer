@@ -415,6 +415,7 @@ def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
         (f"hops {st['hops']}   best {st['best']}", (0, 255, 0) if st["state"] == 2 else (220, 220, 220)),
         (f"bouncing {st['bounce_s']:.1f} s" if st["state"] == 2 else "", (220, 220, 220)),
         (hop_rate_text(st), (220, 220, 220)),
+        (f"measured height {st['apex']:.0f} mm" if st["state"] == 2 and st["apex"] > 0 else "", (220, 220, 220)),
         (f"tilt {tx:+.1f}, {ty:+.1f} deg", (255, 160, 60)),
         (f"height scale {st['z_scale']:.2f}" if st["z_scale"] > 0 else "not calibrated yet", (160, 160, 160)),
     ]
