@@ -70,5 +70,6 @@ extern volatile float motorAngles[4];
 float calculateArmAngle(int i, float pitch, float roll);
 void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles);
 void resetPID();
+void resetPIDFilters();
 
 #endif

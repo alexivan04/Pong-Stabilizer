@@ -33,10 +33,16 @@ float smoothedTargetDerivX = 0, smoothedTargetDerivY = 0;
 bool wasFound = false;
 
 void resetPID() {
-    wasFound = false;
     errX_int = 0;
-    lastErrX = 0;
     errY_int = 0;
+    resetPIDFilters();
+}
+
+// everything but the integral, which holds the tilt that keeps the ball still
+// (the plate's own level error): for the PID taking over again after a pause
+void resetPIDFilters() {
+    wasFound = false;
+    lastErrX = 0;
     lastErrY = 0;
     filteredX = 0;
     filteredY = 0;

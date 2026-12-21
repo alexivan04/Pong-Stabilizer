@@ -99,7 +99,6 @@ const float CAL_HOLD_S   = 1.0f;
 const float CENTRE_MIN_S = 3.0f;      // at least this long in CENTRE
 const float CENTRE_OK_S  = 1.0f;      // ball within CENTRE_TOL_MM and slow for this long
 const float CENTRE_TOL_MM = 4.0f;
-const float EASE_S       = 0.4f;      // PID tilt eased out before the launch, in after
 const float REST_S       = 0.6f;      // resting this long: lower and relaunch
 const float LOST_S       = 0.3f;
 const float STRAY_MM     = 85.0f;
@@ -432,6 +431,10 @@ static void plan(float now) {
 
 // ----------------------------------------------------------------- arms ----
 static float pidShare[4];   // the centring PID's tilt share of each arm, eased
+// the PID's share when it stopped (the launch): held through the bounce, since
+// "level" by the arm angles isn't level, and the PID's integral was holding
+// the ball against that (dropping it rolled the ball off just before the kick)
+static float pidHold[4];
 
 static void armsAt(float t, float out[4]) {
     float z = zH0 + plateZ_(t);
@@ -506,7 +509,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
     vibT0 = vibStopT = 1e9f;
     steerFromX = steerFromY = steerToX = steerToY = 0; steerT0 = -10;
     fOn = false; nXY = 0; nMean = 0; lastAirT = lastSteerT = lastReport = 0;
-    for (int i = 0; i < 4; i++) pidShare[i] = share[i];
+    for (int i = 0; i < 4; i++) pidShare[i] = pidHold[i] = share[i];
     bool riseWithPid = allowExit || fromDeg >= H0_DEG - 0.1f;   // the ball is on and centred (from the balancing loop or a restart)
     bool exitWanted = false;
 
@@ -524,7 +527,6 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
     uint32_t lastPid = 0;
     bool pidOn = false;
     float lastStatus = -1;
-    float easeStart = -1;   // the PID's tilt easing out before a launch
     float pidFrom = -100;   // the PID's tilt eases in from here after a bounce
     // initArms() has lifted the arms to ARM_MIN_DEG: rise from there (rising
     // from 0 jumped them back down into the stops). PARK lowers smoothly to 0,
@@ -599,7 +601,6 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
             else if (centreOkSince < 0) centreOkSince = t;
             if (ok && fresh && t - centreOkSince > CENTRE_OK_S - 0.5f) { zcSum += ballExtra[2]; zcN++; }
             if (exitWanted || t > SESSION_MAX_S) {
-                easeStart = -1;   // no launch
                 if (t - tState > 0.6f) {    // the PID has eased back in after LOWER
                     for (int i = 0; i < 4; i++) share[i] = pidShare[i];
                     Serial.printf("BNC: session ends at %.1f s (%s)\n", t, exitWanted ? "pattern change" : "restart");
@@ -607,19 +608,20 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                 }
                 break;
             }
-            if (t - lastFound > PARK_AFTER_S && t - tState > PARK_AFTER_S) { easeStart = -1; enter(S_PARK, t); break; }
+            if (t - lastFound > PARK_AFTER_S && t - tState > PARK_AFTER_S) {
+                for (int i = 0; i < 4; i++) pidHold[i] = 0;   // down onto the stops level
+                enter(S_PARK, t);
+                break;
+            }
             if (!calibrated && t - tState >= CENTRE_MIN_S && centreOkSince >= 0 && t - centreOkSince >= CENTRE_OK_S) {
                 calSum[0] = calSum[1] = 0; calN[0] = calN[1] = 0;
                 baseMode = B_RAMP; rampFrom = 0; rampTo = CAL_MM; rampT0 = t; rampDur = CAL_RAMP_S;
                 enter(S_CALIB, t);
                 break;
             }
-            if (easeStart >= 0 && !ok) easeStart = -1;   // moved while easing out: centre again
-            // launch: centred long enough, then the PID's tilt eases out over EASE_S
-            if (easeStart < 0 && t - tState >= CENTRE_MIN_S && centreOkSince >= 0 && t - centreOkSince >= CENTRE_OK_S && zcN > 5)
-                easeStart = t;
-            if (easeStart >= 0 && t - easeStart >= EASE_S) {
-                easeStart = -1;
+            // launch: centred long enough; the PID's tilt is held as it is (pidHold)
+            if (t - tState >= CENTRE_MIN_S && centreOkSince >= 0 && t - centreOkSince >= CENTRE_OK_S && zcN > 5) {
+                for (int i = 0; i < 4; i++) pidHold[i] = pidShare[i];
                 zcRef = zcSum / zcN;
                 baseMode = B_LAUNCH; tLaunch = t + 0.25f;   // after the launch tilt has eased in
                 nStrokes = nTilts = 0; nXY = 0; planned = false; nPlanned = 0;
@@ -632,12 +634,20 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                 // the launch tilt: a raised-cosine pulse peaking at the end of the
                 // push, back to ~0 by the first landing
                 tilts[nTilts++] = {tLaunch + T1, 0.5f, launchTiltX, launchTiltY};
+#ifdef BNC_STROKES
                 // the steady steering starts from what the integral has learned (the steady push)
                 {
                     float kv = (1 + E_EST) * 1200.0f;
                     steerTo(t, constrain(atanf(-(intX / INT_S) / RETURN_S / kv), -MAX_STEER_RAD, MAX_STEER_RAD),
                                constrain(atanf(-(intY / INT_S) / RETURN_S / kv), -MAX_STEER_RAD, MAX_STEER_RAD), 0.3f);
                 }
+#else
+                // the launch is level: a tilt carried over from the last launch (the
+                // integral, wound up while a ball flew off) threw the ball off the
+                // plate. The steering starts from 0 once the ball is bouncing.
+                intX = intY = 0;
+                steerTo(t, 0, 0, 0.3f);
+#endif
                 hCmd = H_TARGET_MM; flightMax = 0;
                 fStart(t);
                 launches++; hops = 0; inAir = false; flightTop = 0; apexLast = 0; stopReason = 0;
@@ -795,25 +805,34 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
 
         // ---- centring PID (CENTRE, and easing in while lowering) ----
         float env = 0;
-        if (state == S_CENTRE) env = min(easeStart >= 0 ? cosRamp(1, 0, (t - easeStart) / EASE_S) : 1.0f,
-                                         cosRamp(0, 1, (t - pidFrom) / 0.5f));
+        if (state == S_CENTRE) env = cosRamp(0, 1, (t - pidFrom) / 0.5f);
         if (state == S_CALIB) env = 1;
         if (state == S_RISE) env = riseWithPid ? 1.0f : cosRamp(0, 1, (t - tState - 0.5f) / 0.5f);
-        if (env > 0 && found && t - lastFound < 0.1f) {
+        // the PID runs like in the balancing loop (it handles a missed frame or a
+        // lost ball itself; zeroing its output then jerked the plate); after a
+        // pause it restarts its filters but keeps its integral
+        if (env > 0) {
             if (us - lastPid >= 5000) {
                 lastPid = us;
-                if (!pidOn) { resetPID(); pidOn = true; }
-                computeMotorAngles(0.0f, 0.0f, motorAngles);
-                for (int i = 0; i < 4; i++) pidRaw[i] = -motorAngles[i];
+                if (!pidOn) {
+                    resetPIDFilters();
+                    pidOn = true;
+                    for (int i = 0; i < 4; i++) pidRaw[i] = pidHold[i];
+                }
+                if (found || t - lastFound < 0.3f) {
+                    computeMotorAngles(0.0f, 0.0f, motorAngles);
+                    for (int i = 0; i < 4; i++) pidRaw[i] = -motorAngles[i];
+                }
             }
-        } else if (env == 0 || !found) {
-            if (pidOn) { pidOn = false; for (int i = 0; i < 4; i++) pidRaw[i] = 0; }
-        }
-        // eased, and at most PID_SLEW deg/s an arm: the PID meeting a ball that
-        // still hops after a bounce stopped must not snap the plate
-        const float PID_SLEW = 30.0f;
+        } else pidOn = false;
+        // blended from the held tilt, and at most PID_SLEW deg/s an arm for 1 s
+        // after a bounce (the PID meeting a ball that still hops must not snap the
+        // plate); otherwise as fast as the balancing loop (30 deg/s throughout
+        // lagged it into an oscillation)
+        const float PID_SLEW = (t - pidFrom < 1.0f) ? 30.0f : 200.0f;
         for (int i = 0; i < 4; i++) {
-            float d = 0.1f * (pidRaw[i] * env - pidShare[i]);
+            float want = pidRaw[i] * env + pidHold[i] * (1.0f - env);
+            float d = 0.1f * (want - pidShare[i]);
             pidShare[i] += constrain(d, -PID_SLEW * DT, PID_SLEW * DT);
         }
 
