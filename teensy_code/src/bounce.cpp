@@ -61,6 +61,24 @@ extern stepperWrapper stepper_1, stepper_2, stepper_3, stepper_4;
 const float VIB_HZ = BNC_VIB_HZ;
 const float VIB_MM = BNC_VIB_MM;
 const float VIB_RAMP_S = 0.3f;
+// The bounce height is set from the Pi (bounceHeight) through the frequency:
+// h ~ 1 / f^2, with VIB_HZ giving H_BASE_MM. The amplitude goes with h, which
+// keeps the peak acceleration, and so the rhythm's stability, the same. Every
+// launch is at H_BASE_MM; the rhythm then glides to the requested height slowly
+// enough for the ball to stay locked to it.
+#ifndef BNC_H_MIN
+#define BNC_H_MIN 15.0f
+#endif
+#ifndef BNC_H_MAX
+#define BNC_H_MAX 140.0f
+#endif
+#ifndef BNC_H_RATE
+#define BNC_H_RATE 10.0f
+#endif
+const float H_BASE_MM   = 40.0f;
+const float H_RATE_MM_S = BNC_H_RATE;
+const float H_GLIDE_AFTER_S = 2.5f;   // from the launch: the plate has come down to RHYTHM_BASE_MM
+static float hzFor(float h) { return VIB_HZ * sqrtf(H_BASE_MM / h); }
 // Steering in the rhythm: a steady tilt from the ball's position averaged over
 // one period (which also cancels the camera's tilt, periodic with the hops),
 // like a PID. A spinning ping-pong ball takes only a fraction of the push a
@@ -159,11 +177,28 @@ static float plateBase(float t) {
     }
 }
 static float vibT0 = 1e9f, vibStopT = 1e9f;
+// the frequency goes from glF0 to glF1 over glDur from glT0, where the phase was
+// glC0 cycles: the phase stays continuous through every change
+static float glT0 = 0, glDur = 1, glF0 = VIB_HZ, glF1 = VIB_HZ, glC0 = 0, glTarget = H_BASE_MM;
+static float vibHz(float t) { return glF0 + (glF1 - glF0) * constrain((t - glT0) / glDur, 0.0f, 1.0f); }
+static float vibCycles(float t) {
+    float tau = t - glT0;
+    if (tau <= 0) return glC0 + glF0 * tau;
+    if (tau < glDur) return glC0 + glF0 * tau + (glF1 - glF0) * tau * tau / (2.0f * glDur);
+    return glC0 + (glF0 + glF1) / 2.0f * glDur + glF1 * (tau - glDur);
+}
+static float vibHeight(float t) { return H_BASE_MM * sq(VIB_HZ / vibHz(t)); }
+static void glideTo(float t, float h) {
+    float f = vibHz(t), c = vibCycles(t);
+    glDur = max(0.3f, fabsf(h - vibHeight(t)) / H_RATE_MM_S);
+    glF0 = f; glF1 = hzFor(h); glC0 = c - floorf(c); glT0 = t; glTarget = h;
+}
 static float vibZ(float t) {
     if (t <= vibT0) return 0;
     float k = cosRamp(0, 1, (t - vibT0) / VIB_RAMP_S);
     if (t > vibStopT) k *= cosRamp(1, 0, (t - vibStopT) / VIB_RAMP_S);
-    return k * VIB_MM * sinf(2.0f * PI * VIB_HZ * (t - vibT0));
+    float f = vibHz(t);
+    return k * VIB_MM * sq(VIB_HZ / f) * sinf(2.0f * PI * vibCycles(t));
 }
 static float plateZ_(float t) {
     float z = plateBase(t) + vibZ(t);
@@ -464,7 +499,7 @@ static float zcRef = 0, zScale = 1.0f; static bool calibrated = false;
 static void sendStatus(uint8_t state, float t) {
     struct __attribute__((packed)) {
         uint8_t state, stopReason; uint16_t launches, hops, bestHops;
-        float bounceS, apex, tiltX, tiltY, zcRef, zScale, plateMm;
+        float bounceS, apex, tiltX, tiltY, zcRef, zScale, plateMm, hWant, hNow;
     } p;
     float tx, ty;
     plateTilt(t, tx, ty);
@@ -474,6 +509,8 @@ static void sendStatus(uint8_t state, float t) {
     p.apex = apexLast; p.tiltX = tx * 180 / PI; p.tiltY = ty * 180 / PI;
     p.zcRef = zcRef; p.zScale = calibrated ? zScale : 0.0f;
     p.plateMm = plateBase(t);
+    p.hWant = constrain((float)bounceHeight, BNC_H_MIN, BNC_H_MAX);
+    p.hNow = state == 2 ? vibHeight(t) : 0.0f;
     sendBounceStatus((const uint8_t *)&p, sizeof(p));
 }
 
@@ -629,6 +666,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                 lastMarkTI = tLaunch + T1 + T2;
 #ifndef BNC_STROKES
                 vibT0 = tLaunch + T1 + T2 + 0.02f; vibStopT = 1e9f;
+                glT0 = vibT0; glC0 = 0; glDur = 1; glF0 = glF1 = VIB_HZ; glTarget = H_BASE_MM;
                 nMean = 0; lastAirT = t; lastSteerT = 0; nXY = 0;
 #endif
                 // the launch tilt: a raised-cosine pulse peaking at the end of the
@@ -660,10 +698,18 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
         }
         case S_BOUNCE: {
 #ifndef BNC_STROKES
+            // ---- the requested bounce height ----
+            {
+                float hWant = constrain((float)bounceHeight, BNC_H_MIN, BNC_H_MAX);
+                if (t > tLaunch + H_GLIDE_AFTER_S && fabsf(hWant - glTarget) > 0.1f) {
+                    glideTo(t, hWant);
+                    Serial.printf("BNC: height -> %.0f mm (%.2f Hz) over %.1f s\n", hWant, glF1, glDur);
+                }
+            }
             // ---- the rhythm: steering only, every VS_EVERY_S ----
             if (t - lastSteerT >= VS_EVERY_S && t > tLaunch + T1 + T2 + 0.15f && nXY > 0) {
                 lastSteerT = t;
-                const float P = 1.0f / VIB_HZ;
+                const float P = 1.0f / vibHz(t);
                 float tNow = xyT[nXY - 1], n = 0, sx = 0, sy = 0;
                 for (int i = 0; i < nXY; i++) if (xyT[i] > tNow - P) { sx += xyX[i]; sy += xyY[i]; n++; }
                 if (n >= 4) {
@@ -675,10 +721,15 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                     for (int i = 0; i < nMean - 1; i++) if (tNow - meanT[i] <= 0.12f && tNow - meanT[i] >= 0.08f) {
                         vx = (mx - meanX[i]) / (tNow - meanT[i]); vy = (my - meanY[i]) / (tNow - meanT[i]); break;
                     }
-                    intX = constrain(intX + mx * VS_EVERY_S, -MAX_INT_MM * INT_S, MAX_INT_MM * INT_S);
-                    intY = constrain(intY + my * VS_EVERY_S, -MAX_INT_MM * INT_S, MAX_INT_MM * INT_S);
-                    float tx = constrain(-(VS_KP * mx + VS_KD * vx + VS_KI * intX), -VS_MAX, VS_MAX);
-                    float ty = constrain(-(VS_KP * my + VS_KD * vy + VS_KI * intY), -VS_MAX, VS_MAX);
+                    float q = min(1.0f, vibHz(t) / VIB_HZ), qi = q * q * q;
+                    intX = constrain(intX + mx * qi * VS_EVERY_S, -MAX_INT_MM * INT_S, MAX_INT_MM * INT_S);
+                    intY = constrain(intY + my * qi * VS_EVERY_S, -MAX_INT_MM * INT_S, MAX_INT_MM * INT_S);
+                    // longer flights see and push the ball later: softer gains above
+                    // H_BASE_MM. The integral is scaled as it is summed, so the
+                    // steady tilt it has found stays when the height changes
+                    float kp = VS_KP * q * q, kd = VS_KD * q;
+                    float tx = constrain(-(kp * mx + kd * vx + VS_KI * intX), -VS_MAX, VS_MAX);
+                    float ty = constrain(-(kp * my + kd * vy + VS_KI * intY), -VS_MAX, VS_MAX);
                     steerTo(t, tx, ty, VS_EVERY_S);
                     if (t - lastReport >= 0.5f) {
                         lastReport = t;
@@ -741,9 +792,10 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
             if (restSince >= 0 && t - restSince > REST_S && t - tLaunch > 1.0f) why = "resting";
             if (t - lastFound > LOST_S) why = "lost";
             if (found && r > STRAY_MM) why = "strayed";
+            if (t > SESSION_MAX_S) why = "clock restart";   // the float clock gets too coarse for DT
             if (exitWanted) why = "pattern change";
             if (why) {
-                stopReason = why[0] == 'r' ? 1 : why[0] == 'l' ? 2 : why[0] == 's' ? 3 : 4;
+                stopReason = why[0] == 'r' ? 1 : why[0] == 'l' ? 2 : why[0] == 's' ? 3 : why[0] == 'c' ? 5 : 4;
                 Serial.printf("BNC: stop (%s) after %d hops\n", why, hops);
                 float b = plateBase(t);
                 if (haveLaunchV) {

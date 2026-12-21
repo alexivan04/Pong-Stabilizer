@@ -26,6 +26,7 @@ PACKET_TYPE_START          = 3
 PACKET_TYPE_PATTERN_CHANGE = 4
 PACKET_TYPE_TARGET_POS     = 5
 PACKET_TYPE_BOUNCE_STATUS  = 6
+PACKET_TYPE_BOUNCE_HEIGHT  = 7
 PATTERN_BOUNCE             = 7
 # Teensy's plate-height range in deg above the low stop (HEIGHT_MIN/MAX_DEG in inverseKinematics.h)
 PLATE_HEIGHT_MIN_DEG, PLATE_HEIGHT_MAX_DEG = 17.0, 40.0
@@ -62,12 +63,20 @@ plate_height_deg     = None       # Teensy's plate height setting (newer firmwar
 RADIUS_BIAS_PX  = 1.5    # the detected radius is this much too large (fit to free-flight launches)
 RADIUS_NOISE_PX = 0.35   # std of the radius
 BOUNCE_STATES  = ["RISE", "CENTRE", "BOUNCE", "LOWER", "PARK", "CALIBRATE"]
-BOUNCE_STOPS   = ["", "ball came to rest", "ball lost", "ball strayed", "pattern change"]
+BOUNCE_STOPS   = ["", "ball came to rest", "ball lost", "ball strayed", "pattern change", "30 min restart"]
 STRAY_MM       = 85.0    # bounce.cpp STRAY_MM
 bounce_status  = None    # dict from the last BOUNCE_STATUS packet
 bounce_status_t = 0.0
 height_trace   = deque() # (time, ball height above its resting level, mm)
 TRACE_S        = 3.0
+# The bounce height asked for (slider in the panel, or [ and ]); the same limits
+# as bounce.cpp (BNC_H_MIN/MAX). The Teensy sets it by the vibration's frequency
+# and reports back what it uses, so a restarted Teensy gets it again.
+BOUNCE_H_MIN, BOUNCE_H_MAX, BOUNCE_H_STEP = 15.0, 140.0, 5.0
+bounce_height   = 40.0
+height_sent_t   = 0.0
+hop_times      = deque() # (time, hop count) of the last HOP_RATE_S, for the measured hop rate
+HOP_RATE_S     = 4.0
 
 # --- OPTIONAL RUN LOG (TRACK_LOG=/path/dir): per-frame CSV + a frame every 2 s ---
 LOG_DIR = os.environ.get("TRACK_LOG")
@@ -90,6 +99,18 @@ def send_packet(packet_type, payload):
 def send_pattern_to_teensy(pattern_idx):
     """Send a pattern change command from Pi to Teensy."""
     send_packet(PACKET_TYPE_PATTERN_CHANGE, struct.pack('<B', pattern_idx))
+
+def sync_bounce_height():
+    """Send the wanted bounce height until the Teensy reports it."""
+    global height_sent_t
+    now = time.monotonic()
+    if bounce_status and abs(bounce_status["h_want"] - bounce_height) > 0.1 and now - height_sent_t > 0.1:
+        height_sent_t = now
+        send_packet(PACKET_TYPE_BOUNCE_HEIGHT, struct.pack('<f', bounce_height))
+
+def set_bounce_height(h):
+    global bounce_height
+    bounce_height = min(BOUNCE_H_MAX, max(BOUNCE_H_MIN, BOUNCE_H_STEP * round(h / BOUNCE_H_STEP)))
 
 # --- SERIAL RECEIVE (robust state-machine parser) ---
 _rx_buf   = bytearray()
@@ -138,12 +159,17 @@ def receive_packets():
                         target_x, target_y = struct.unpack('<ff', bytes(payload))
                     elif p_type == PACKET_TYPE_TARGET_POS and p_size == 12:
                         target_x, target_y, plate_height_deg = struct.unpack('<fff', bytes(payload))
-                    elif p_type == PACKET_TYPE_BOUNCE_STATUS and p_size == 36:
-                        v = struct.unpack('<BBHHHfffffff', bytes(payload))
+                    elif p_type == PACKET_TYPE_BOUNCE_STATUS and p_size == 44:
+                        v = struct.unpack('<BBHHHfffffffff', bytes(payload))
                         bounce_status = dict(zip(
                             ("state", "stop", "launches", "hops", "best", "bounce_s", "apex",
-                             "tilt_x", "tilt_y", "zc_ref", "z_scale", "plate_mm"), v))
+                             "tilt_x", "tilt_y", "zc_ref", "z_scale", "plate_mm", "h_want", "h_now"), v))
                         bounce_status_t = time.monotonic()
+                        if hop_times and bounce_status["hops"] < hop_times[-1][1]:
+                            hop_times.clear()      # a new launch
+                        hop_times.append((bounce_status_t, bounce_status["hops"]))
+                        while bounce_status_t - hop_times[0][0] > HOP_RATE_S:
+                            hop_times.popleft()
 
                 _rx_state = 0
                 _rx_buf   = bytearray()
@@ -159,6 +185,7 @@ tracker = create_tracker(new_K)
 send_packet(PACKET_TYPE_START, b'')
 isStarted   = False
 show_mask   = False
+mouse_ready = False
 
 # ─────────────────────────────────────────────────────────────
 # PATTERN VISUALIZER
@@ -301,9 +328,44 @@ def draw_pattern_panel(frame, t_elapsed, ball_x_mm=None, ball_y_mm=None, ball_fo
 # ─────────────────────────────────────────────────────────────
 # BOUNCE PANEL
 # ─────────────────────────────────────────────────────────────
-BP_W, BP_H = 330, 250
+BP_W, BP_H = 330, 290
+# the height slider's track, in frame pixels
+SL_X0, SL_X1 = WIDTH - BP_W - PANEL_MARGIN + 16, WIDTH - PANEL_MARGIN - 16
+SL_Y         = HEIGHT - PANEL_MARGIN - 12
+slider_drag  = False
+
+def on_mouse(event, x, y, flags, param):
+    """Click or drag the bounce panel's height slider."""
+    global slider_drag
+    if event == cv2.EVENT_LBUTTONDOWN:
+        slider_drag = (current_pattern == PATTERN_BOUNCE and SL_X0 - 14 <= x <= SL_X1 + 14 and abs(y - SL_Y) <= 14)
+    elif event == cv2.EVENT_LBUTTONUP:
+        slider_drag = False
+    if slider_drag and event in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_MOUSEMOVE):
+        set_bounce_height(BOUNCE_H_MIN + (x - SL_X0) / (SL_X1 - SL_X0) * (BOUNCE_H_MAX - BOUNCE_H_MIN))
+
+def draw_height_slider(frame, h_now):
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    def sx(h):
+        return int(SL_X0 + (h - BOUNCE_H_MIN) / (BOUNCE_H_MAX - BOUNCE_H_MIN) * (SL_X1 - SL_X0))
+    now = f"   now {h_now:.0f} mm" if h_now > 0 else ""
+    cv2.putText(frame, f"bounce height {bounce_height:.0f} mm{now}   [ / ] or drag", (SL_X0 - 6, SL_Y - 14),
+                font, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.line(frame, (SL_X0, SL_Y), (SL_X1, SL_Y), (110, 110, 110), 3, cv2.LINE_AA)
+    if h_now > 0:
+        cv2.line(frame, (SL_X0, SL_Y), (sx(h_now), SL_Y), (0, 200, 0), 3, cv2.LINE_AA)
+    cv2.circle(frame, (sx(bounce_height), SL_Y), 7, (0, 220, 255), -1, cv2.LINE_AA)
+
 STATE_COLOURS = {"BOUNCE": (0, 230, 0), "CENTRE": (0, 220, 255), "CALIBRATE": (0, 220, 255),
                  "RISE": (200, 200, 200), "LOWER": (200, 200, 200), "PARK": (140, 140, 140)}
+
+def hop_rate_text(st):
+    """Measured hops a second against the plate's: equal = the ball is locked to
+    the rhythm, so it really flies as high as set (the camera reads high in dim light)."""
+    if st["state"] != 2 or st["h_now"] <= 0 or len(hop_times) < 2 or hop_times[-1][0] - hop_times[0][0] < 2.0:
+        return ""
+    rate = (hop_times[-1][1] - hop_times[0][1]) / (hop_times[-1][0] - hop_times[0][0])
+    return f"hops/s {rate:.1f} (plate {5.5 * math.sqrt(40.0 / st['h_now']):.1f})"
 
 def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
     px0 = WIDTH - BP_W - PANEL_MARGIN
@@ -324,6 +386,7 @@ def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
         return
     name = BOUNCE_STATES[st["state"]] if st["state"] < len(BOUNCE_STATES) else "?"
     col = STATE_COLOURS.get(name, (255, 255, 255))
+    draw_height_slider(frame, st["h_now"])
     cv2.putText(frame, f"BOUNCE  {name}", (px0 + 10, py0 + 24), font, 0.6, col, 2, cv2.LINE_AA)
 
     # --- top view: the ball against the centre and the stray limit ---
@@ -351,7 +414,7 @@ def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
         (f"launch {st['launches']}", (220, 220, 220)),
         (f"hops {st['hops']}   best {st['best']}", (0, 255, 0) if st["state"] == 2 else (220, 220, 220)),
         (f"bouncing {st['bounce_s']:.1f} s" if st["state"] == 2 else "", (220, 220, 220)),
-        (f"last apex {st['apex']:.0f} mm" if st["apex"] > 0 else "", (220, 220, 220)),
+        (hop_rate_text(st), (220, 220, 220)),
         (f"tilt {tx:+.1f}, {ty:+.1f} deg", (255, 160, 60)),
         (f"height scale {st['z_scale']:.2f}" if st["z_scale"] > 0 else "not calibrated yet", (160, 160, 160)),
     ]
@@ -365,10 +428,10 @@ def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
     # --- the ball's height over the last TRACE_S seconds ---
     gx0, gy0, gw, gh = px0 + 10, py0 + 156, BP_W - 20, 84
     cv2.rectangle(frame, (gx0, gy0), (gx0 + gw, gy0 + gh), (60, 60, 60), 1)
-    hmax = 100.0
+    hmax = max(100.0, 1.4 * max(bounce_height, st["h_now"]) + 50.0)   # room for the plate's 20 mm and the noise
     def gy(h):
         return int(gy0 + gh - 2 - max(0.0, min(hmax, h)) / hmax * (gh - 4))
-    for h in (20, 40, 60, 80):
+    for h in ((20, 40, 60, 80) if hmax <= 110 else range(50, int(hmax), 50)):
         cv2.line(frame, (gx0 + 1, gy(h)), (gx0 + gw - 1, gy(h)), (45, 45, 45), 1)
         cv2.putText(frame, str(h), (gx0 + 3, gy(h) - 2), font, 0.3, (110, 110, 110), 1, cv2.LINE_AA)
     cv2.line(frame, (gx0 + 1, gy(st["plate_mm"])), (gx0 + gw - 1, gy(st["plate_mm"])), (0, 0, 180), 1)
@@ -385,6 +448,8 @@ def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
 try:
     while True:
         receive_packets()
+        if current_pattern == PATTERN_BOUNCE:
+            sync_bounce_height()
 
         req       = picam2.capture_request()
         raw_frame = req.make_array("main")
@@ -460,7 +525,7 @@ try:
         hints = [
             "1:CENTER  2:CIRCLE",
             "3:STAR    4:FIG.8",
-            "5:CYCLE   6:BOUNCE",
+            "5:CYCLE   6:BOUNCE  [ ]:height",
             f"+/-:camera gain ({camera_gain:.0f})  M:mask  D:snapshot  ESC:quit",
         ]
         for hi, htxt in enumerate(hints):
@@ -477,6 +542,9 @@ try:
                                ball_found=bool(is_found))
 
         cv2.imshow("Ball Tracking", frame)
+        if not mouse_ready:
+            cv2.setMouseCallback("Ball Tracking", on_mouse)   # needs the window
+            mouse_ready = True
         if log_file is not None:
             now = time.time()
             log_file.write(f"{now:.3f},{is_found},{X_real:.1f},{Y_real:.1f},{Z_depth:.1f},"
@@ -497,6 +565,8 @@ try:
             picam2.set_controls({"AnalogueGain": camera_gain})
             save_gain(camera_gain)
             print(f"camera gain {camera_gain:.0f}")
+        elif key in (ord('['), ord(']')):
+            set_bounce_height(bounce_height + (BOUNCE_H_STEP if key == ord(']') else -BOUNCE_H_STEP))
         elif key == ord('m'):
             show_mask = not show_mask
             if not show_mask:

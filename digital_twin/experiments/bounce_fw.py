@@ -23,7 +23,8 @@ import twin as T
 def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40.0, e_est=0.75,
         flags="", slow=1.0, zc_scale=1.0, age_err_s=0.0, arm_offset_deg=None,
         kick_mm_s=0.0, kick_angle_deg=180.0, cam_tilt_deg=0.0,
-        pattern_on_s=None, pattern_off_s=None, **over):
+        pattern_on_s=None, pattern_off_s=None, heights=(), **over):
+    # heights: [[t, mm], ...], bounce heights requested at those times (the GUI's slider)
     # pattern_on_s: the default firmware instead, balancing (CENTER) until then,
     # then the BOUNCE pattern (7) until pattern_off_s, then CENTER again (the GUI's keys)
     default_fw = pattern_on_s is not None
@@ -63,6 +64,7 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
     t0 = d.time
     placed = False
     apex, cur, airborne, hop_t = [], 0.0, False, []
+    todo, max_arm = [list(h) for h in heights], 0.0
     drift, max_lost = 0.0, 0
     lost_at = None
     lost_log = []
@@ -71,6 +73,9 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
     wall0 = _t.time()
     while d.time - t0 < seconds:
         tr = d.time - t0
+        while todo and tr >= todo[0][0]:
+            lnk.send(7, __import__("struct").pack("<f", todo.pop(0)[1]))
+        max_arm = max(max_arm, float(np.max(tw.arm_deg())))
         if default_fw and not sent_on and tr >= pattern_on_s:
             lnk.send(4, bytes([7])); sent_on = True
         if default_fw and pattern_off_s and not sent_off and tr >= pattern_off_s:
@@ -134,9 +139,15 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
     if viewer is not None:
         viewer.close()
     ap = np.array(apex) if apex else np.array([0.0])
+    by_h = []
+    for i, (t1, h) in enumerate(heights):   # the hops once settled at each height
+        t2 = heights[i + 1][0] if i + 1 < len(heights) else seconds
+        a = [v for v, th in zip(apex, hop_t) if t1 + 0.5 * (t2 - t1) < th <= t2]
+        by_h.append((h, len(a) / (0.5 * (t2 - t1)), *(np.percentile(a, [10, 50, 90]) if a else (0, 0, 0))))
     return dict(bounces=len(apex), first_hop_at=round(hop_t[0], 2) if hop_t else None,
                 apex_median=round(float(np.median(ap)), 1),
                 apex_p10_p90=(round(float(np.percentile(ap, 10)), 1), round(float(np.percentile(ap, 90)), 1)),
+                by_height=[tuple(round(float(v), 1) for v in b) for b in by_h], max_arm_deg=round(max_arm, 1),
                 max_drift_mm=round(drift, 1), ball_lost_at=lost_at, lost_steps=max_lost,
                 lost_log=lost_log[:12])
 

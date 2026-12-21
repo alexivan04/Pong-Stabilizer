@@ -217,6 +217,7 @@ tracker is started.
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
    | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. The panel shows the state, hops, apex, tilt and the ball's height. Any other key hands back to balancing |
+   | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the panel's slider). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "hops/s" equal to the plate's means the ball follows |
    | `+` `-` | camera gain up / down (for the room's light; saved in `camera_gain.txt` and used at the next start; default 2) |
    | `m` | show / hide the detection mask |
    | `d` | save a snapshot (`snapshot_<time>_frame.png` + `_mask.png`) |

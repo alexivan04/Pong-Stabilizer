@@ -11,6 +11,7 @@ const byte PACKET_TYPE_PID_UPDATE = 2;
 const byte PACKET_TYPE_START = 3;
 const byte PACKET_TYPE_PATTERN_CHANGE = 4;  // bidirectional: pattern index
 const byte PACKET_TYPE_TARGET_POS     = 5;  // Teensy -> Pi: current target (tx, ty) + plate height deg
+const byte PACKET_TYPE_BOUNCE_HEIGHT  = 7;  // Pi -> Teensy: how high the ball should bounce (float, mm)
 const byte PACKET_TYPE_BOUNCE_STATUS  = 6;  // Teensy -> Pi: the bounce pattern's state (bounce.cpp)
 
 struct __attribute__((packed)) BallData {
@@ -30,6 +31,7 @@ extern BallData ballData;
 extern float ballExtra[3];             // the ball packet's trailing floats
 extern volatile uint32_t ballPackets;  // ball packets received so far
 extern PIDValues pidValues;
+extern volatile float bounceHeight;    // the requested bounce height, mm (bounce.cpp limits it)
 extern volatile boolean isStarted;
 
 void checkSerial();

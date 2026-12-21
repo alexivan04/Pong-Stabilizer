@@ -7,6 +7,7 @@ extern bool    pendingPatternFlag;
 static byte rxBuffer[32];
 float ballExtra[3];
 volatile uint32_t ballPackets = 0;
+volatile float bounceHeight = 40.0f;
 static uint8_t payloadSize = 0;
 
 static void processPacket() {
@@ -22,6 +23,11 @@ static void processPacket() {
     }
     if (packetType == PACKET_TYPE_PID_UPDATE) {
         memcpy(&pidValues, &rxBuffer[2], sizeof(PIDValues));
+    }
+    if (packetType == PACKET_TYPE_BOUNCE_HEIGHT && rxBuffer[1] == sizeof(float)) {
+        float h;
+        memcpy(&h, &rxBuffer[2], sizeof(h));
+        if (h > 0.0f && h < 1000.0f) bounceHeight = h;   // (also false for NaN)
     }
     if (packetType == PACKET_TYPE_START) {
         isStarted = true;
