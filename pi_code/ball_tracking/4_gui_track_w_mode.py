@@ -524,12 +524,13 @@ try:
         cv2.putText(frame, f"Vz: {vz:.1f}", (20, 220),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
 
-        # key hints overlay
+        # key hints overlay (each line must end before the bounce panel, x = 300)
         hints = [
             "1:CENTER  2:CIRCLE",
             "3:STAR    4:FIG.8",
             "5:CYCLE   6:BOUNCE  [ ]:height",
-            f"+/-:camera gain ({camera_gain:.0f})  M:mask  D:snapshot  F:full screen  ESC:quit",
+            f"+/-:camera gain ({camera_gain:.0f})  M:mask",
+            "D:snapshot  F:full screen  ESC:quit",
         ]
         for hi, htxt in enumerate(hints):
             cv2.putText(frame, htxt,
