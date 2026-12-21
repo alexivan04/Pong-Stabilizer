@@ -5,6 +5,8 @@
 #include "stepperWrapper.h"
 #include "uartComm.h"
 #include "inverseKinematics.h"
+#include "patterns.h"
+#include "plateCurve.h"
 
 #define CS_ENC           0
 #define CAL_ENC          12
@@ -29,24 +31,19 @@ extern volatile float Kp;
 extern volatile float Ki;
 extern volatile float Kd; 
 
+#ifdef BOUNCE_DRY_RUN
+void runDryRun();
+#endif
+
 // ==========================================
 // --- TRAJECTORY GENERATOR ---
 // ==========================================
-enum PatternType {
-    PATTERN_CENTER    = 0,
-    PATTERN_CIRCLE    = 1,
-    PATTERN_STAR      = 2,
-    PATTERN_FIGURE8   = 3,
-    PATTERN_CYCLE_ALL = 4,
-    // Test-only patterns, selected by 5_test_runner.py; never part of CYCLE_ALL
-    PATTERN_STEP_X    = 5,
-    PATTERN_STEP_Y    = 6
-};
 
 // Step-response test: the target jumps between -STEP_MM and +STEP_MM every
 // STEP_HOLD_S. The target rate limiter still applies (120 mm/s), so each jump
 // is a 0.5 s ramp, not an instantaneous step.
 const float STEP_MM     = 30.0f;
+const float PATTERN_FADE_S = 2.0f;   // a new pattern takes over from the old one this long
 const float STEP_HOLD_S = 8.0f;
 
 PatternType currentPattern = PATTERN_CYCLE_ALL;
@@ -145,6 +142,23 @@ void getTrajectoryTarget(float &tx, float &ty) {
 
     float raw_tx, raw_ty;
     getPatternTarget(currType, t, raw_tx, raw_ty);
+
+    // --- BLEND: a new pattern takes over from where the target was, smoothly over
+    // PATTERN_FADE_S. Its target used to jump to the new pattern's point (the
+    // circle starts 50 mm out): the rate limiter made that a run at 120 mm/s, and
+    // the PID tilted ~12 deg. (Fading through the centre instead made the same run
+    // inwards.) The step test patterns keep their steps (that is what they measure).
+    static PatternType fadeType = PATTERN_CENTER;
+    static float fadeStart = -100.0f, fromX = 0.0f, fromY = 0.0f, lastX = 0.0f, lastY = 0.0f;
+    if (currType != fadeType) { fadeType = currType; fadeStart = t; fromX = lastX; fromY = lastY; }
+    if (currType != PATTERN_STEP_X && currType != PATTERN_STEP_Y) {
+        float f = constrain((t - fadeStart) / PATTERN_FADE_S, 0.0f, 1.0f);
+        float k = (1.0f - cosf(PI * f)) / 2.0f;
+        raw_tx = fromX + (raw_tx - fromX) * k;
+        raw_ty = fromY + (raw_ty - fromY) * k;
+    }
+    lastX = raw_tx;
+    lastY = raw_ty;
 
     // --- EDGE GUARD: back to the centre while the ball is near the edge/screws ---
     static bool edgeGuardActive = false;
@@ -247,8 +261,8 @@ void initArms() {
 // ==========================================
 // The motors hum at the rate they are pulsed. A real note would turn the arms
 // hundreds of degrees a second, so each one is played as a fast wobble instead:
-// TUNE_HALF microsteps up, the same back, at the note's frequency (+-0.22 deg of
-// arm at 1/16 microstepping). Every note ends on a whole wobble, so the arms end
+// TUNE_HALF microsteps up, the same back, at the note's frequency (+-0.045 deg of
+// arm at 1/16 microstepping through the 5:1 gearbox). Every note ends on a whole wobble, so the arms end
 // exactly where they started; it runs after the lift, well clear of the low stop.
 const bool STARTUP_TUNE = false;
 const int  TUNE_HALF    = 4;   // 8 (+-0.45 deg) shook the plate hard
@@ -394,9 +408,12 @@ void runPongLoop() {
             sendTargetPos(targetX, targetY, heightDeg);
 
             // motorAngles are the tilt in the original step direction (which balances
-            // correctly), i.e. positive = down, so they're subtracted from the height
-            setArms(heightDeg - motorAngles[0], heightDeg - motorAngles[1],
-                    heightDeg - motorAngles[2], heightDeg - motorAngles[3]);
+            // correctly), i.e. positive = down, so each arm's share is -motorAngles;
+            // mixed as corner heights on a flat plate (plateCurve.h)
+            const float share[4] = {-motorAngles[0], -motorAngles[1], -motorAngles[2], -motorAngles[3]};
+            float arm[4];
+            flatPlateArms(heightDeg, share, arm);
+            setArms(arm[0], arm[1], arm[2], arm[3]);
 
             stepper_1.update();
             stepper_2.update();
@@ -424,6 +441,9 @@ int main() {
     pidValues.D = Kd;
 
     initArms();
+#ifdef BOUNCE_DRY_RUN
+    runDryRun();   // test build only (dryRun.cpp): never returns
+#endif
     if (STARTUP_TUNE) playStartupTune();
     runPongLoop();
 }

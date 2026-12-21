@@ -40,6 +40,9 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
 | `sim_test_runner.py` | the automated test protocol with a simulated operator |
 | `compare.py` | `analyze_tests.py` metrics for a simulated log, next to `metrics.json` |
 | `calibrate.py` | static fit (low stop, Z bias, delay) and dynamic grid search |
+| `experiments/bounce.py` | prototype of controlled vertical bouncing (Kalman filter on height) |
+| `experiments/dry_run.py` | the firmware's ball-free dry runs (`teensy_code/src/dryRun.cpp`) on the twin: arm lag, lost steps, DIR errors, plate bend and leg push |
+| `experiments/record_playback.py` | records the firmware balancing a ball on the twin into `teensy_code/include/playbackData.h`, which the playback dry run replays on the rig |
 | `octobouncer*.xml`, `meshes/`, `build_model.py`, `holes.py` | the CAD-generated model (unchanged) |
 | `sim.py` | the original generic demo (own PID, position-servo motors), kept for reference |
 
@@ -57,6 +60,12 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
   next detent and loses 4 full steps (7.2°) at a time, as a real one does. Electrical
   damping acts on the rotor's speed relative to the field (the DM556's anti-resonance);
   without it the rotor rang around the field at ~20 Hz.
+- **Gearbox and metal arms (since Dec 2026):** a 5:1 planetary gearbox per motor multiplies the
+  stepper's torque (x 0.9 efficiency) and stiffness at the arm, divides its speed, and reflects the
+  rotor's inertia x 25; a slip now costs 1.44° of arm. Backlash is not modelled (the plate's weight
+  keeps the teeth on one side). The arms are aluminium (assumed: half the printed parts' volume,
+  stiffer sideways); weigh one to replace the estimate. The rotor's field damping is joint damping
+  (implicit), since through the gearbox it is too stiff for an explicit term.
 - **DM556 DIR setup time:** the driver needs DIR stable 5 µs before the STEP edge. The
   firmware host times every pin write (inside the ISR too), and a pulse with DIR changed
   later than that moves in the old direction, as on the rig.

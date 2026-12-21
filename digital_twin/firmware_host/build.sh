@@ -4,9 +4,10 @@
 set -e
 cd "$(dirname "$0")"
 FW=../../teensy_code
-g++ -O2 -std=c++17 -fPIC -shared -pthread -w \
+# EXTRA_FLAGS / OUT: other builds, e.g. EXTRA_FLAGS=-DBOUNCE_DRY_RUN OUT=libfirmware_dry.so
+g++ -O2 -std=c++17 -fPIC -shared -pthread -w $EXTRA_FLAGS \
     -Ishim -I"$FW/include" -Dmain=firmware_main \
     host.cpp "$FW/src/main.cpp" "$FW/src/inverseKinematics.cpp" \
-    "$FW/src/stepperWrapper.cpp" "$FW/src/uartComm.cpp" \
-    -o libfirmware.so
-echo "built $(pwd)/libfirmware.so"
+    "$FW/src/stepperWrapper.cpp" "$FW/src/uartComm.cpp" "$FW/src/dryRun.cpp" \
+    -o "${OUT:-libfirmware.so}"
+echo "built $(pwd)/${OUT:-libfirmware.so}"

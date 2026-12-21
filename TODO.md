@@ -4,26 +4,10 @@ Ordered from most urgent and needed to least urgent and hardest.
 
 ## 1. Needed next
 
-- **5:1 reduction on the arms.** About 4-4.5x torque at the arm (fewer lost steps), 5x finer
-  resolution, speed / 5 (~225 deg/s arm at 10000 steps/s, enough for balancing, tight for bouncing).
-  - Avoid cheap planetary gearboxes: 1-2 deg backlash makes the plate wobble.
-  - Candidates: GT2 belt 16T -> 80T (printable pulley, ~no backlash, needs new arm mount),
-    capstan drive (zero backlash, more work), precision planetary (< 15 arcmin, expensive).
-  - Firmware: one `GEAR_RATIO` in `DEG_TO_MOTOR_STEPS`, scale max speed/accel; maybe DM556 at 1/8.
-  - Check first: required torque from plate mass and accelerations (maybe 3:1 is enough).
-  - **Candidate: StepperOnline MGL17-G5** ($13.75 each): spur planetary 5:1, backlash <= 30 arcmin
-    (0.5 deg at the arm, ~0.45 deg plate tilt), 90 % efficiency, 9 Nm max, 1000 rpm rated / 2000 max,
-    input 5 mm shaft 21.5-25 mm long, output 8 mm keyway, 55 mm long.
-    https://www.omc-stepperonline.com/mgl-series-planetary-gearbox-gear-ratio-5-1-backlash-30arc-min-for-5mm-shaft-standard-nema-17-stepper-motor-mgl17-g5
-    - Backlash is OK for balancing: the plate's weight preloads all arms downwards, so the teeth stay
-      on one side.
-    - Before ordering: measure the Robofun motor shaft length (needs 21.5-25 mm); 55 mm extra
-      behind each arm in the CAD; new arm hub for 8 mm + keyway.
-  - For bouncing it helps: a 5 cm hop (~1 m/s over 20 mm, ~2.5 g, plate+arms ~0.6 kg assumed)
-    needs ~0.5 Nm per arm, more than the bare motor holds (~0.4 Nm) but only ~0.11 Nm with 5:1.
-    ~580 deg/s at the arm = ~480 rpm motor = ~26000 steps/s at 1/16, so set the DM556 to 1/8.
-    The backlash is crossed only after the ball has left (torque reverses when the plate decelerates
-    faster than g): a knock per bounce (noise, wear), not a launch error.
+- **5:1 reduction on the arms: done (2026-12), with metal arms.** Firmware `GEAR_RATIO` in
+  `stepperWrapper.h` (speed/accel limits scaled, re-home overshoot 1.5 deg). Still to check on the rig:
+  the DM556 microstepping (firmware assumes 1/16 = 3200/rev), backlash at the plate, and the real
+  torque margin (the twin no longer loses steps, and bounces even at 0.25 Nm motor torque).
 - **Accelerometer on the base** (gravity reference for levelling). The camera is fixed to the base,
   so the plate can be level relative to the camera but not to gravity, and the ball rolls away.
   - Chain: plate vs gravity = plate vs camera (markers, see 2.) + camera vs base (fixed, calibrate

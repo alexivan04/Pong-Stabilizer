@@ -8,6 +8,6 @@ __pycache__/
 \#auto_saved_files\#
 
 # digital twin: build output and simulated logs
-digital_twin/firmware_host/libfirmware.so
+digital_twin/firmware_host/libfirmware*.so
 digital_twin/sim_runs/
 digital_twin/log.csv

@@ -19,13 +19,16 @@ void stepperWrapper::tick() {
 
     _accumulator += abs(_currentSpeed);
 
+    if (_dirWait > 0) { _dirWait--; return; }
+
     if (_accumulator >= 50000.0f && _currentSpeed != 0) {
-        // The DM556 needs DIR stable >= 5 us before the STEP edge: after a
-        // reversal, set DIR now and step on the next tick (20 us later).
+        // The DM556 needs DIR stable before the STEP edge (5 us on paper, see
+        // DIR_LEAD_TICKS): after a reversal, set DIR now and step DIR_LEAD_TICKS later.
         bool fwd = _currentSpeed > 0;
         if (fwd != _dirForward) {
             digitalWriteFast(_dir, fwd ? HIGH : LOW);
             _dirForward = fwd;
+            _dirWait = DIR_LEAD_TICKS - 1;
             return;
         }
         _accumulator -= 50000.0f;
@@ -48,7 +51,7 @@ long long stepperWrapper::getActualPosition() {
 void stepperWrapper::rawPulse(bool positive) {
     digitalWriteFast(_dir, positive ? HIGH : LOW);
     _dirForward = positive;   // tick() relies on knowing the pin's level
-    delayMicroseconds(5);     // DM556 needs DIR settled before the STEP edge
+    delayMicroseconds(100);   // DIR settled before the STEP edge (see DIR_LEAD_TICKS)
     digitalWriteFast(_step, HIGH);
     delayMicroseconds(5);
     digitalWriteFast(_step, LOW);
@@ -76,7 +79,20 @@ void stepperWrapper::setAccelerationRate(float accelRate) {
     _accel = accelRate; 
 }
 
+void stepperWrapper::setTrack(long long target, float speedStepsPerS) {
+    _targetStep = target;
+    _ffSpeed = speedStepsPerS;
+    _track = true;
+    long long err = _targetStep - getActualPosition();
+    if (err > TRACK_DEADBAND) err -= TRACK_DEADBAND;
+    else if (err < -TRACK_DEADBAND) err += TRACK_DEADBAND;
+    else err = 0;
+    float s = _ffSpeed + TRACK_KP * (float)err;
+    _currentSpeed = constrain(s, -TRACK_MAX, TRACK_MAX);
+}
+
 void stepperWrapper::update() {
+    if (_track) return;   // setTrack() sets the speed itself
     if (_runWithoutPosition) {
         // speed mode, no encoder
         if (_currentSpeed < _targetSpeed) {

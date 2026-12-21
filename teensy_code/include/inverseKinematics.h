@@ -37,10 +37,13 @@ const float ARM_LIFT_S        = 1.0f;   // start-up: lift from the stop to ARM_M
 // firmware counts (seen: counted 34 deg while Z said ~8 deg; ball held 65 mm off
 // centre by a tilt offset). When the ball has been gone for REHOME_LOST_MS the arms
 // sink slowly to REHOME_BELOW_DEG under the counted stop, so each one stalls on its
-// real stop, and that becomes 0 deg again.
+// real stop, and that becomes 0 deg again. With the 5:1 gearbox the motor pushes
+// the arm onto the stop with ~5x the torque, and a slipping motor only loses
+// 1.44 deg of arm (one electrical period, 7.2 deg of motor): 1.5 deg below is
+// enough and keeps the stall on the stop short.
 const uint32_t REHOME_LOST_MS  = 3000;
 const float REHOME_RATE_DEG_S  = 6.0f;
-const float REHOME_BELOW_DEG   = 4.0f;
+const float REHOME_BELOW_DEG   = 1.5f;
 
 // --- PLATE HEIGHT: while balancing, all arms rise/sink together until the
 // ball is Z_TARGET_MM from the camera (the Pi measures Z from the ball's size;

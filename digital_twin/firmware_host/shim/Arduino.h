@@ -3,6 +3,7 @@
 // when the firmware asks for it (millis, micros, Serial1.available, delays) and
 // the host decides how far it may run (see host.cpp).
 #pragma once
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -39,6 +40,8 @@ template <class A, class B> inline typename std::common_type<A, B>::type min(A a
 template <class A, class B> inline typename std::common_type<A, B>::type max(A a, B b) { return a > b ? a : b; }
 using std::abs;
 
+#define PROGMEM   // flash on the Teensy; ordinary memory here
+
 class HardwareSerialHost {
 public:
     explicit HardwareSerialHost(int id) : id_(id) {}
@@ -49,6 +52,9 @@ public:
     size_t write(const uint8_t *buf, size_t n) { for (size_t i = 0; i < n; i++) write(buf[i]); return n; }
     void print(const char *s);
     void println(const char *s);
+    template <class... A> void printf(const char *f, A... a) {
+        char b[256]; snprintf(b, sizeof b, f, a...); print(b);
+    }
     void flush() {}
 private:
     int id_;

@@ -35,19 +35,24 @@ DEFAULTS = dict(
     screw_head_d_mm=7.0,              # assumed: M4 socket head
     screw_head_h_mm=4.0,              # assumed
     hardware_per_joint_g=4.0,         # assumed: bearing + screw + nut per arm joint (4 per arm)
+    # The arms (crank, coupler, link) are metal since Dec 2026, PET-G before. Assumed:
+    # aluminium, cut to the printed parts' outline at ~half their thickness (a printed
+    # arm is stacked 3 mm plates). Weigh one arm to replace this estimate.
+    arm_density=2.70,                 # g/cm3, aluminium (PET-G arms: printed_density)
+    arm_volume_scale=0.5,             # metal part volume / printed part volume, assumed
     # Compliance where each arm holds the plate (a slider along the plate normal).
     # Four arms over-constrain the plate: if one arm is clamped while the others
     # tilt, they ask for a twisted plate. The real plate twists (8 mm acrylic on
     # four corners, ~4 N/mm by plate theory) and the PET-G arms flex; a rigid
     # model puts the whole mismatch on the motors and they lose steps.
     plate_twist_n_mm=4.0,             # assumed (estimate above): the twist mode
-    arm_stiffness_n_mm=50.0,          # assumed: heave and tilt modes (arm plates bending in plane)
+    arm_stiffness_n_mm=200.0,         # assumed: heave and tilt modes (metal arms; 50 with PET-G)
     # Each leg is a planar linkage, stiff sideways (tangentially) where it holds
     # the plate, so four legs over-constrain the plate's yaw too: a tilt about a
     # diagonal asks the X legs and the Y legs for opposite yaws (~0.4 mm each at
-    # 7 deg). Rigid, that cost ~0.2 Nm per motor; the real printed arms bend
-    # sideways and the joints have play.
-    leg_shear_n_mm=1.0,               # assumed: PET-G coupler bending sideways (~0.8 N/mm) plus play
+    # 7 deg). Rigid, that cost ~0.2 Nm per motor; the real arms bend sideways
+    # and the joints have play. Metal arms hardly bend, so the play is most of it.
+    leg_shear_n_mm=4.0,               # assumed: metal arms plus joint play (PET-G arms: 1.0)
 
     # ---- ball ---------------------------------------------------------------
     ball_radius_mm=20.0,              # report
@@ -88,7 +93,14 @@ DEFAULTS = dict(
     field_speed_tau_ms=2.0,           # the field speed is smoothed over this (it moves in microsteps)
     dir_setup_us=5.0,                 # DM556 datasheet: DIR must lead the STEP edge by >= 5 us
     rotor_teeth=50,                   # 1.8 deg motor: 50 electrical periods per turn
-    steps_per_rev=3200,               # report: 1/16 microstepping
+    steps_per_rev=3200,               # report: 1/16 microstepping (microsteps per motor turn)
+    # 5:1 planetary gearbox between each motor and its arm (TODO candidate: StepperOnline
+    # MGL17-G5): torque x ratio x efficiency, speed / ratio, rotor inertia x ratio^2 at the
+    # arm. Its backlash (<= 30 arcmin at the output) is not modelled: the plate's weight
+    # keeps every arm's teeth on the same side while balancing.
+    gear_ratio=5.0,                   # firmware GEAR_RATIO
+    gear_efficiency=0.9,              # datasheet (MGL17-G5)
+    gear_inertia=1.0e-6,              # kg m2 at the gearbox input, assumed
 
     # ---- camera and Pi ------------------------------------------------------
     fps=60.054,                       # log

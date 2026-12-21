@@ -123,8 +123,8 @@ def build_model(p, stop_rad=None):
                            mass=0.0, contype=1, conaffinity=1, friction=fric, solref=solref,
                            rgba=[0.2, 0.2, 0.2, 1])
 
-    # ---- arm parts: PET-G instead of the generator's PLA, plus bearings/screws
-    scale = p["printed_density"] / 1.24
+    # ---- arm parts: metal (see arm_density) instead of the generator's PLA, plus bearings/screws
+    scale = p["arm_density"] * p["arm_volume_scale"] / 1.24
     hw = p["hardware_per_joint_g"] / 1000.0
     for a in LEGS:
         for part in ("crank", "coupler", "link"):
@@ -163,8 +163,13 @@ def build_model(p, stop_rad=None):
     for j in spec.joints:
         if j.type == mujoco.mjtJoint.mjJNT_HINGE:
             if j.name.startswith("motor"):
-                j.armature = p["rotor_inertia"]
-                j.damping = [p["rotor_damping"], 0, 0]
+                # the motor joint is the arm's: rotor and gearbox input reflected through the ratio
+                n2 = p["gear_ratio"] ** 2
+                j.armature = (p["rotor_inertia"] + p["gear_inertia"]) * n2
+                # field damping c (w - w_field): the c w part is joint damping (integrated
+                # implicitly: through the gearbox it is too stiff for an explicit term at
+                # 0.5 ms), the c w_field part is applied with the stepper torque
+                j.damping = [(p["rotor_damping"] + p["field_damping_nms"]) * n2, 0, 0]
                 j.solref_limit = [0.004, 1.0]
             elif not j.name.startswith(("mount", "shear")):
                 j.armature = 1e-6
@@ -400,20 +405,21 @@ class Twin:
         self.vadr = np.array([m.jnt_dofadr[m.joint(f"motor{LEGS[k]}").id] for k in self.leg_of_motor])
         self.act = np.array([P.step[k] for k in self.leg_of_motor])
         self.up_sign = np.array(p["motor_up_sign"], float)
-        self.rad_per_step = 2 * math.pi / p["steps_per_rev"]
+        self.N = p["gear_ratio"]
+        self.rad_per_step = 2 * math.pi / (p["steps_per_rev"] * self.N)   # of arm
         # switch the hold servos off, the steppers hold the arms from here on
         m.actuator_gainprm[P.hold, 0] = 0
         m.actuator_biasprm[P.hold, 1:3] = 0
         d.ctrl[:] = 0
         mujoco.mj_forward(m, d)
         self.theta0 = d.qpos[self.qadr].copy()    # rotor angle at power-on
-        self.T_hold = p["holding_torque_nm"]
+        self.T_hold = p["holding_torque_nm"] * self.N * p["gear_efficiency"]   # at the arm
         self.w0 = p["pullout_zero_rpm"] * 2 * math.pi / 60
-        self.c_field = p["field_damping_nms"]
+        self.c_field = p["field_damping_nms"] * self.N ** 2
         self.k_field = min(1.0, self.dt / (p["field_speed_tau_ms"] / 1000.0))
         self.cmd_prev = self.theta0.copy()
         self.w_field = np.zeros(4)
-        self.Nr = p["rotor_teeth"]
+        self.Nr = p["rotor_teeth"] * self.N       # electrical periods per arm turn
         # plate centre and camera in the world (camera fixed to the base)
         P2 = Pose(m)
         dd = mujoco.MjData(m); dd.qpos[:] = d.qpos
@@ -489,12 +495,12 @@ class Twin:
         lag = cmd - q
         self.w_field += ((cmd - self.cmd_prev) / self.dt - self.w_field) * self.k_field
         self.cmd_prev = cmd
-        T_av = self.T_hold * np.clip(1 - np.abs(w) / self.w0, 0, 1)
-        T = T_av * np.sin(self.Nr * lag) - self.c_field * (w - self.w_field)
-        d.ctrl[self.act] = np.clip(T, -T_av, T_av)
+        T_av = self.T_hold * np.clip(1 - np.abs(w) * self.N / self.w0, 0, 1)
+        T = np.clip(T_av * np.sin(self.Nr * lag), -T_av, T_av) + self.c_field * self.w_field
+        d.ctrl[self.act] = T
         mujoco.mj_step(m, d)
         # lost steps: the rotor sits in another electrical period than commanded
-        self.lost_steps = np.round(lag * self.Nr / (2 * math.pi)) * 4 * self.p["steps_per_rev"] / 200
+        self.lost_steps = np.round(lag * self.Nr / (2 * math.pi)) * 4 * self.p["steps_per_rev"] / 200   # motor microsteps
         i = self.hist_i % len(self.hist_t)
         self.hist_t[i] = d.time
         self.hist_p[i] = d.xpos[self.bid]
