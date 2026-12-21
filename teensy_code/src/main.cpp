@@ -34,6 +34,9 @@ extern volatile float Kd;
 #ifdef BOUNCE_DRY_RUN
 void runDryRun();
 #endif
+#ifdef BOUNCE_MODE
+void runBounce();
+#endif
 
 // ==========================================
 // --- TRAJECTORY GENERATOR ---
@@ -443,6 +446,9 @@ int main() {
     initArms();
 #ifdef BOUNCE_DRY_RUN
     runDryRun();   // test build only (dryRun.cpp): never returns
+#endif
+#ifdef BOUNCE_MODE
+    runBounce();   // bounce build only (bounce.cpp): never returns
 #endif
     if (STARTUP_TUNE) playStartupTune();
     runPongLoop();

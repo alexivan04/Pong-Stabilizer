@@ -8,6 +8,6 @@ FW=../../teensy_code
 g++ -O2 -std=c++17 -fPIC -shared -pthread -w $EXTRA_FLAGS \
     -Ishim -I"$FW/include" -Dmain=firmware_main \
     host.cpp "$FW/src/main.cpp" "$FW/src/inverseKinematics.cpp" \
-    "$FW/src/stepperWrapper.cpp" "$FW/src/uartComm.cpp" "$FW/src/dryRun.cpp" \
+    "$FW/src/stepperWrapper.cpp" "$FW/src/uartComm.cpp" "$FW/src/dryRun.cpp" "$FW/src/bounce.cpp" \
     -o "${OUT:-libfirmware.so}"
 echo "built $(pwd)/${OUT:-libfirmware.so}"

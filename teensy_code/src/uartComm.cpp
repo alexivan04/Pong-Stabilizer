@@ -5,6 +5,8 @@ extern uint8_t pendingPattern;
 extern bool    pendingPatternFlag;
 
 static byte rxBuffer[32];
+float ballExtra[3];
+volatile uint32_t ballPackets = 0;
 static uint8_t payloadSize = 0;
 
 static void processPacket() {
@@ -12,6 +14,11 @@ static void processPacket() {
 
     if (packetType == PACKET_TYPE_BALL_DATA) {
         memcpy(&ballData, &rxBuffer[2], sizeof(BallData));
+        // the packet's three trailing floats (vx, vy, vz from the tracker; the
+        // bounce runner puts its own values there, see bounce.cpp)
+        if (rxBuffer[1] >= sizeof(BallData) + sizeof(ballExtra))
+            memcpy(ballExtra, &rxBuffer[2 + sizeof(BallData)], sizeof(ballExtra));
+        ballPackets++;
     }
     if (packetType == PACKET_TYPE_PID_UPDATE) {
         memcpy(&pidValues, &rxBuffer[2], sizeof(PIDValues));

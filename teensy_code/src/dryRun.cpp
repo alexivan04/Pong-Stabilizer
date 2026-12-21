@@ -66,13 +66,43 @@ const float TILT_PER_MM   = 0.149f / UNIT_SCALE;   // the PID's P gain (deg per 
 // the height curve (CURVE_*, plateZ, plateDeg) is in plateCurve.h
 
 const float DRY_H0_DEG    = 12.0f;    // start height of each launch (as in the twin)
+#ifdef DRY_LAUNCH_ONLY
+// -DDRY_LAUNCH_ONLY: with the ball on the plate, launches only: the plate holds
+// still at the top for the strokes' time (STROKE_MM 0), so the ball bounces on
+// a still plate (hop height, restitution, camera in flight), and no patterns.
+// While the plate holds still before each launch (and while it comes back
+// down after one) the normal PID keeps the ball at the centre, from the ball
+// packets the Pi sends; its tilt eases out over BAL_OUT_S before the launch.
+const int   DRY_CYCLES    = 5;
+const float DRY_HOLD_S    = 5.0f;
+const int   N_SLOTS       = 0;
+const float BAL_OUT_S     = 0.4f;
+const float BAL_IN_S      = 0.5f;
+#else
 const int   DRY_CYCLES    = 3;
 const float DRY_HOLD_S    = 1.5f;     // still before each launch
-const float LAUNCH_V      = 600.0f;   // mm/s, peak plate speed
-const float LAUNCH_UP_G   = 1.5f;     // bell-shaped acceleration up...
-const float LAUNCH_DN_G   = 5.0f;     // ...then braking
+const int   N_SLOTS       = 3;
+#endif
+// -DLAUNCH_V_MM_S=... -DLAUNCH_UP=... -DLAUNCH_DN=... to try other launches
+#ifndef LAUNCH_V_MM_S
+#define LAUNCH_V_MM_S 600.0f
+#endif
+#ifndef LAUNCH_UP
+#define LAUNCH_UP 1.5f
+#endif
+#ifndef LAUNCH_DN
+#define LAUNCH_DN 5.0f
+#endif
+const float LAUNCH_V      = LAUNCH_V_MM_S;   // mm/s, peak plate speed
+const float LAUNCH_UP_G   = LAUNCH_UP;       // bell-shaped acceleration up (g)...
+const float LAUNCH_DN_G   = LAUNCH_DN;       // ...then braking (g)
+#ifdef DRY_LAUNCH_ONLY
+const int   DRY_STROKES   = 18;       // 3 s at the top, plate still
+const float STROKE_MM     = 0.0f;
+#else
 const int   DRY_STROKES   = 30;       // ~5 s of bouncing
 const float STROKE_MM     = 3.2f;     // twin, 35 mm hops: median 3.2 (2.6-4.2)
+#endif
 const float STROKE_S      = 0.14f;    // raised cosine, up and back down
 const float STROKE_EVERY  = 0.17f;    // the flight time of a 35 mm hop
 const float LOWER_MM_S    = 40.0f;    // back down after the strokes (at least 0.6 s)
@@ -126,6 +156,24 @@ static float bounceZ(float t) {
     }
     return cosRamp(launchTop, 0.0f, (tc - strokesEnd) / lowerS);
 }
+
+#ifdef DRY_LAUNCH_ONLY
+static float balShare[4];   // the PID's tilt share of each arm, already eased (see balanceEnv)
+
+// How much of the PID's tilt to use at time t: 1 while the plate is still
+// before a launch, eased out before it and back in while the plate comes down.
+static float balanceEnv(float t) {
+    if (t < rampS) return cosRamp(0.0f, 1.0f, (t - 0.5f) / BAL_IN_S);
+    float tb = t - rampS;
+    if (tb >= DRY_CYCLES * cycleLen) return 1.0f;
+    int k = (int)(tb / cycleLen);
+    float tc = tb - k * cycleLen;
+    float strokesEnd = DRY_HOLD_S + T1 + T2 + STROKE_EVERY + DRY_STROKES * STROKE_EVERY;
+    if (tc < DRY_HOLD_S) return cosRamp(1.0f, 0.0f, (tc - (DRY_HOLD_S - BAL_OUT_S)) / BAL_OUT_S);
+    if (tc < strokesEnd) return 0.0f;
+    return cosRamp(0.0f, 1.0f, (tc - strokesEnd) / BAL_IN_S);
+}
+#endif
 
 static const PatternType SLOTS[3] = {PATTERN_CIRCLE, PATTERN_STAR, PATTERN_FIGURE8};
 static const char *NAMES[4] = {"BOUNCE", "CIRCLE", "STAR", "FIGURE 8"};
@@ -278,7 +326,7 @@ static int arms(float t, float a[4]) {
     if (t < bounceLen) {
         part = 0;
         h = (t < rampS) ? cosRamp(ARM_MIN_DEG, DRY_H0_DEG, t / rampS) : degOf(bounceZ(t - rampS));
-    } else if (t < bounceLen + 3 * SLOT_S) {
+    } else if (t < bounceLen + N_SLOTS * SLOT_S) {
         float ts = t - bounceLen;
         int k = (int)(ts / SLOT_S);
         part = 1 + k;
@@ -293,14 +341,17 @@ static int arms(float t, float a[4]) {
         roll  = -TILT_PER_MM * tx * env;
         pitch =  TILT_PER_MM * ty * env;
     } else {
-        float f = (t - bounceLen - 3 * SLOT_S) / rampS;
+        float f = (t - bounceLen - N_SLOTS * SLOT_S) / rampS;
         part = f >= 1.0f ? 99 : 98;
-        h = cosRamp(HEIGHT_MIN_DEG, 0.0f, f);
+        h = cosRamp(N_SLOTS ? HEIGHT_MIN_DEG : DRY_H0_DEG, 0.0f, f);
     }
 #endif
     // Each arm's tilt share, in degrees at the plate's height: + = up (the
     // direction of computeMotorAngles' linear mixing, arms = height - motorAngles).
-    const float m[4] = {pitch - roll, -pitch - roll, -pitch + roll, pitch + roll};
+    float m[4] = {pitch - roll, -pitch - roll, -pitch + roll, pitch + roll};
+#ifdef DRY_LAUNCH_ONLY
+    for (int i = 0; i < 4; i++) m[i] += balShare[i];
+#endif
 #ifdef DRY_LINEAR_MIX
     for (int i = 0; i < 4; i++) a[i] = h + m[i];
 #else
@@ -334,7 +385,7 @@ void runDryRun() {
     lowerS = max(0.6f, launchTop / LOWER_MM_S);
     cycleLen = DRY_HOLD_S + T1 + T2 + STROKE_EVERY + DRY_STROKES * STROKE_EVERY + lowerS;
     bounceLen = rampS + DRY_CYCLES * cycleLen;
-    totalLen = bounceLen + 3 * SLOT_S + rampS;
+    totalLen = bounceLen + N_SLOTS * SLOT_S + rampS;
 
 #if defined(DRY_PLAYBACK)
     Serial.printf("DRY: playback of the twin's balancing, %.0f s\n", PB_N / (float)PB_HZ);
@@ -346,6 +397,9 @@ void runDryRun() {
     Serial.printf("DRY: arm check at %.0f deg arm height\n", HEIGHT_MIN_DEG);
 #elif defined(DRY_TILT_SWEEP)
     Serial.printf("DRY: tilt sweep at %.0f deg arm height\n", HEIGHT_MIN_DEG);
+#elif defined(DRY_LAUNCH_ONLY)
+    Serial.printf("DRY: %.0f s: %d launches (%.1f mm up, %.1f -> %.1f deg), each then %.1f s still at the top\n",
+                  totalLen, DRY_CYCLES, launchTop, DRY_H0_DEG, degOf(launchTop), DRY_STROKES * STROKE_EVERY);
 #else
     Serial.printf("DRY: %.0f s: bounce (launch %.1f mm, %.1f -> %.1f deg, %d x %d strokes of %.1f mm), "
                   "circle, star, figure 8 (%.0f s each)\n", totalLen, launchTop, DRY_H0_DEG,
@@ -365,9 +419,33 @@ void runDryRun() {
         if (us < next) continue;
         next += 1000;
         float t = us * 1e-6f;
+#ifdef DRY_LAUNCH_ONLY
+        {
+            static float raw[4] = {0, 0, 0, 0};
+            static uint32_t lastPid = 0;
+            static bool on = false;
+            float env = (t >= bounceLen) ? 0.0f : balanceEnv(t);
+            if (env > 0.0f && us - lastPid >= 5000) {
+                lastPid = us;
+                if (!on) { resetPID(); on = true; }
+                computeMotorAngles(0.0f, 0.0f, motorAngles);
+                for (int i = 0; i < 4; i++) raw[i] = -motorAngles[i];   // as runPongLoop
+            } else if (env == 0.0f && on) {
+                on = false;
+                for (int i = 0; i < 4; i++) raw[i] = 0.0f;
+            }
+            for (int i = 0; i < 4; i++) balShare[i] += 0.1f * (raw[i] * env - balShare[i]);
+        }
+#endif
         int part = arms(t, a);
         arms(t + dt, a2);
         for (int i = 0; i < 4; i++) track(*st[i], sign[i], a[i], (a2[i] - a[i]) / dt);
+#ifdef DRY_LAUNCH_ONLY
+        // each launch's start, to line the camera up with the plate motion
+        static int launched = 0;
+        if (part == 0 && t >= rampS + launched * cycleLen + DRY_HOLD_S && launched < DRY_CYCLES)
+            Serial.printf("DRY: launch %d at %.3f s\n", ++launched, t);
+#endif
         if (part != lastPart) {
             lastPart = part;
 #if defined(DRY_PLAYBACK)

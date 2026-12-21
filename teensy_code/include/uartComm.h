@@ -26,6 +26,8 @@ struct __attribute__((packed)) PIDValues {
 };
 
 extern BallData ballData;
+extern float ballExtra[3];             // the ball packet's trailing floats
+extern volatile uint32_t ballPackets;  // ball packets received so far
 extern PIDValues pidValues;
 extern volatile boolean isStarted;
 
