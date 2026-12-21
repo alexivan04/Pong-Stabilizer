@@ -22,10 +22,14 @@ import twin as T
 
 def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40.0, e_est=0.75,
         flags="", slow=1.0, zc_scale=1.0, age_err_s=0.0, arm_offset_deg=None,
-        kick_mm_s=0.0, kick_angle_deg=180.0, cam_tilt_deg=0.0, **over):
-    lib = f"libfirmware_bounce_{abs(hash((h_target, e_est, flags))) % 10**8}.so"
+        kick_mm_s=0.0, kick_angle_deg=180.0, cam_tilt_deg=0.0,
+        pattern_on_s=None, pattern_off_s=None, **over):
+    # pattern_on_s: the default firmware instead, balancing (CENTER) until then,
+    # then the BOUNCE pattern (7) until pattern_off_s, then CENTER again (the GUI's keys)
+    default_fw = pattern_on_s is not None
+    lib = f"libfirmware_bounce_{abs(hash((h_target, e_est, flags, pattern_on_s is None))) % 10**8}.so"
     subprocess.run([os.path.join(T.FW_DIR, "build.sh")], check=True, stdout=subprocess.DEVNULL,
-                   env=dict(os.environ, OUT=lib, EXTRA_FLAGS=f"-DBOUNCE_MODE -DBNC_H_TARGET={float(h_target)}f "
+                   env=dict(os.environ, OUT=lib, EXTRA_FLAGS=("" if default_fw else "-DBOUNCE_MODE ") + f"-DBNC_H_TARGET={float(h_target)}f "
                                                              f"-DBNC_E_EST={float(e_est)}f {flags}"))
     T.FW_LIB = os.path.join(T.FW_DIR, lib)
     p = T.load_params(holding_torque_nm=tq)
@@ -37,6 +41,9 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
         tw.cmd_prev = tw.theta0.copy()
     lnk = T.UartLink(tw)
     lnk.send(3, b"")
+    if default_fw:
+        lnk.send(4, bytes([0]))
+    sent_on = sent_off = False
     d, cam = tw.d, tw.cam
     r_ball = p["ball_radius_mm"]
     E = p["exposure_ms"] / 1000
@@ -64,6 +71,10 @@ def run(seed=0, tq=0.4, seconds=40.0, x0=20.0, y0=-10.0, view=False, h_target=40
     wall0 = _t.time()
     while d.time - t0 < seconds:
         tr = d.time - t0
+        if default_fw and not sent_on and tr >= pattern_on_s:
+            lnk.send(4, bytes([7])); sent_on = True
+        if default_fw and pattern_off_s and not sent_off and tr >= pattern_off_s:
+            lnk.send(4, bytes([0])); sent_off = True
         if not placed and tr > 2.2:
             tw.place_ball(x0, y0)
             placed = True

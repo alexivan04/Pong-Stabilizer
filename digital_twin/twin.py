@@ -512,7 +512,7 @@ class Twin:
 # interactive viewer
 # =============================================================================
 def run_viewer(pattern=4):
-    """3D viewer running in real time; keys 0-6 send a pattern change like the GUI."""
+    """3D viewer running in real time; keys 0-7 send a pattern change like the GUI (7: BOUNCE)."""
     import time
     from mujoco import viewer as mjviewer
     tw = Twin()
@@ -524,11 +524,11 @@ def run_viewer(pattern=4):
     ball_cmd = []
 
     def key(kc):
-        if ord("0") <= kc <= ord("6"):
+        if ord("0") <= kc <= ord("7"):
             pending.append(kc - ord("0"))
         elif kc in (ord("8"), ord("9")):
             ball_cmd.append(kc)
-    print("keys: 0 CENTER, 1 CIRCLE, 2 STAR, 3 FIGURE 8, 4 cycle, 5 STEP X, 6 STEP Y; "
+    print("keys: 0 CENTER, 1 CIRCLE, 2 STAR, 3 FIGURE 8, 4 cycle, 5 STEP X, 6 STEP Y, 7 BOUNCE; "
           "8 take the ball off, 9 put it down 40 mm off centre; "
           "double-click the ball and ctrl+right-drag to push it")
     with mjviewer.launch_passive(tw.m, tw.d, key_callback=key) as v:
@@ -536,7 +536,7 @@ def run_viewer(pattern=4):
             t0 = time.time()
             for _ in range(int(0.016 / tw.dt)):
                 for t_send, ts, ball in tw.step():
-                    lnk.ball(ball, t_send)
+                    lnk.ball(ball, t_send, ts)
                 if pending:
                     lnk.send(4, struct.pack("<B", pending.pop(0)))
                 if ball_cmd:
@@ -562,8 +562,19 @@ class UartLink:
         self.tw.fw.write(struct.pack("<BBB", 0xAA, ptype, len(payload)) + payload + struct.pack("<BB", csum, 0xBB),
                          self.tw.d.time if t is None else t)
 
-    def ball(self, b, t):
-        self.send(1, struct.pack("<Bffffff", 1 if b.found else 0, b.x, b.y, b.z, b.vx, b.vy, b.vz), t)
+    def ball(self, b, t, ts):
+        """A ball packet as the GUI sends it: the trailing floats are the frame's
+        age (s, from the middle of the exposure), the height's standard deviation
+        (mm) and the ball's height from this frame alone (mm from the camera)."""
+        p, cam = self.tw.p, self.tw.cam
+        extra = (0.0, 0.0, 0.0)
+        if b.found and b.r > p["radius_bias_px"] + 1:
+            r_ball = p["ball_radius_mm"]
+            dd = math.hypot(b.u - cam.cx, b.v - cam.cy)
+            zc = cam.fx * r_ball * math.sqrt(1 + (dd / cam.fx) ** 2) / (b.r - p["radius_bias_px"])
+            E = p["exposure_ms"] / 1000
+            extra = (t - (ts - E * (1 - cam.a) + E / 2), zc * zc * p["radius_noise_px"] / (cam.fx * r_ball) + 0.5, zc)
+        self.send(1, struct.pack("<Bffffff", 1 if b.found else 0, b.x, b.y, b.z, *extra), t)
 
     def poll(self):
         self.tw.fw.read()
@@ -572,5 +583,5 @@ class UartLink:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pattern", type=int, default=4, help="0 CENTER .. 4 cycle, 5/6 steps")
+    ap.add_argument("--pattern", type=int, default=4, help="0 CENTER .. 4 cycle, 5/6 steps, 7 bounce")
     run_viewer(ap.parse_args().pattern)

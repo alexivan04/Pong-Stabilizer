@@ -7,8 +7,10 @@ import struct
 import signal
 import math
 import os
+from collections import deque
 
-from ball_detector import WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, create_tracker, load_undistort, start_camera
+from ball_detector import (WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, EXPOSURE_US, REAL_BALL_DIAMETER_MM,
+                           create_tracker, load_undistort, start_camera)
 
 def _on_sigterm(signum, frame):
     raise KeyboardInterrupt
@@ -22,6 +24,8 @@ PACKET_TYPE_PID_UPDATE     = 2
 PACKET_TYPE_START          = 3
 PACKET_TYPE_PATTERN_CHANGE = 4
 PACKET_TYPE_TARGET_POS     = 5
+PACKET_TYPE_BOUNCE_STATUS  = 6
+PATTERN_BOUNCE             = 7
 # Teensy's plate-height range in deg above the low stop (HEIGHT_MIN/MAX_DEG in inverseKinematics.h)
 PLATE_HEIGHT_MIN_DEG, PLATE_HEIGHT_MAX_DEG = 17.0, 40.0
 
@@ -41,12 +45,28 @@ PATTERN_NAMES = {
     1: "CIRCLE",
     2: "STAR",
     3: "FIGURE 8",
+    7: "BOUNCE",
 }
 current_pattern      = 0
 current_pattern_text = "CENTER"
 pattern_start_time   = time.time()
 target_x, target_y   = 0.0, 0.0   # Teensy's current target, from TARGET_POS packets
 plate_height_deg     = None       # Teensy's plate height setting (newer firmware only)
+
+# --- BOUNCE pattern (teensy_code/src/bounce.cpp) ---
+# Every ball packet's trailing floats carry what the bounce pattern needs: the
+# frame's age (s, from the middle of its exposure), the height's standard
+# deviation (mm) and the ball's height from this frame alone (mm from the
+# camera); the Teensy answers with BOUNCE_STATUS packets.
+RADIUS_BIAS_PX  = 1.5    # the detected radius is this much too large (fit to free-flight launches)
+RADIUS_NOISE_PX = 0.35   # std of the radius
+BOUNCE_STATES  = ["RISE", "CENTRE", "BOUNCE", "LOWER", "PARK", "CALIBRATE"]
+BOUNCE_STOPS   = ["", "ball came to rest", "ball lost", "ball strayed", "pattern change"]
+STRAY_MM       = 85.0    # bounce.cpp STRAY_MM
+bounce_status  = None    # dict from the last BOUNCE_STATUS packet
+bounce_status_t = 0.0
+height_trace   = deque() # (time, ball height above its resting level, mm)
+TRACE_S        = 3.0
 
 # --- OPTIONAL RUN LOG (TRACK_LOG=/path/dir): per-frame CSV + a frame every 2 s ---
 LOG_DIR = os.environ.get("TRACK_LOG")
@@ -76,7 +96,7 @@ _rx_state = 0  # 0=waiting for START_BYTE, 1=reading packet
 
 def receive_packets():
     global current_pattern, current_pattern_text, pattern_start_time
-    global target_x, target_y, plate_height_deg
+    global target_x, target_y, plate_height_deg, bounce_status, bounce_status_t
     global _rx_buf, _rx_state
 
     while ser.in_waiting > 0:
@@ -117,12 +137,20 @@ def receive_packets():
                         target_x, target_y = struct.unpack('<ff', bytes(payload))
                     elif p_type == PACKET_TYPE_TARGET_POS and p_size == 12:
                         target_x, target_y, plate_height_deg = struct.unpack('<fff', bytes(payload))
+                    elif p_type == PACKET_TYPE_BOUNCE_STATUS and p_size == 36:
+                        v = struct.unpack('<BBHHHfffffff', bytes(payload))
+                        bounce_status = dict(zip(
+                            ("state", "stop", "launches", "hops", "best", "bounce_s", "apex",
+                             "tilt_x", "tilt_y", "zc_ref", "z_scale", "plate_mm"), v))
+                        bounce_status_t = time.monotonic()
 
                 _rx_state = 0
                 _rx_buf   = bytearray()
 
 # --- CAMERA CONFIG ---
 map1, map2, new_K = load_undistort()
+FX, CX, CY = new_K[0, 0], new_K[0, 2], new_K[1, 2]
+EXPOSURE_S = min(EXPOSURE_US / 1e6, 1 / 60.0)   # the camera caps it at the frame time
 picam2  = start_camera()
 tracker = create_tracker(new_K)
 
@@ -269,13 +297,97 @@ def draw_pattern_panel(frame, t_elapsed, ball_x_mm=None, ball_y_mm=None, ball_fo
         cv2.circle(frame, ball_px, 5, (255, 255, 255),  1, cv2.LINE_AA)
 
 # ─────────────────────────────────────────────────────────────
+# BOUNCE PANEL
+# ─────────────────────────────────────────────────────────────
+BP_W, BP_H = 330, 250
+STATE_COLOURS = {"BOUNCE": (0, 230, 0), "CENTRE": (0, 220, 255), "CALIBRATE": (0, 220, 255),
+                 "RISE": (200, 200, 200), "LOWER": (200, 200, 200), "PARK": (140, 140, 140)}
+
+def draw_bounce_panel(frame, ball_x_mm, ball_y_mm, ball_found):
+    px0 = WIDTH - BP_W - PANEL_MARGIN
+    py0 = HEIGHT - BP_H - PANEL_MARGIN
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (px0, py0), (px0 + BP_W, py0 + BP_H), (20, 20, 20), -1)
+    cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
+    cv2.rectangle(frame, (px0, py0), (px0 + BP_W, py0 + BP_H), (80, 80, 80), 1)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+
+    st = bounce_status
+    stale = st is None or time.monotonic() - bounce_status_t > 0.5
+    if stale:
+        cv2.putText(frame, "BOUNCE: waiting for the Teensy", (px0 + 10, py0 + 24), font, 0.5,
+                    (0, 0, 255), 1, cv2.LINE_AA)
+        cv2.putText(frame, "(needs the firmware with the BOUNCE pattern)", (px0 + 10, py0 + 46), font, 0.4,
+                    (160, 160, 160), 1, cv2.LINE_AA)
+        return
+    name = BOUNCE_STATES[st["state"]] if st["state"] < len(BOUNCE_STATES) else "?"
+    col = STATE_COLOURS.get(name, (255, 255, 255))
+    cv2.putText(frame, f"BOUNCE  {name}", (px0 + 10, py0 + 24), font, 0.6, col, 2, cv2.LINE_AA)
+
+    # --- top view: the ball against the centre and the stray limit ---
+    S = 110
+    mx0, my0 = px0 + 10, py0 + 36
+    c = (mx0 + S // 2, my0 + S // 2)
+    lim = 100.0   # mm at the panel's edge
+    k = (S / 2 - 4) / lim
+    cv2.rectangle(frame, (mx0, my0), (mx0 + S, my0 + S), (60, 60, 60), 1)
+    cv2.circle(frame, c, int(STRAY_MM * k), (0, 0, 160), 1, cv2.LINE_AA)
+    cv2.circle(frame, c, int(10 * k), (0, 120, 0), 1, cv2.LINE_AA)
+    cv2.drawMarker(frame, c, (0, 255, 180), cv2.MARKER_CROSS, 10, 1, cv2.LINE_AA)
+    if ball_found:
+        bx = int(c[0] + max(-lim, min(lim, ball_x_mm)) * k)
+        by = int(c[1] + max(-lim, min(lim, ball_y_mm)) * k)
+        cv2.circle(frame, (bx, by), 5, (0, 220, 255), -1, cv2.LINE_AA)
+    # the plate's steering tilt as an arrow (deg, 6 deg at the stray circle)
+    tx, ty = st["tilt_x"], st["tilt_y"]
+    tip = (int(c[0] + tx / 6.0 * STRAY_MM * k), int(c[1] + ty / 6.0 * STRAY_MM * k))
+    if abs(tx) + abs(ty) > 0.05:
+        cv2.arrowedLine(frame, c, tip, (255, 120, 0), 1, cv2.LINE_AA, tipLength=0.25)
+
+    # --- numbers ---
+    lines = [
+        (f"launch {st['launches']}", (220, 220, 220)),
+        (f"hops {st['hops']}   best {st['best']}", (0, 255, 0) if st["state"] == 2 else (220, 220, 220)),
+        (f"bouncing {st['bounce_s']:.1f} s" if st["state"] == 2 else "", (220, 220, 220)),
+        (f"last apex {st['apex']:.0f} mm" if st["apex"] > 0 else "", (220, 220, 220)),
+        (f"tilt {tx:+.1f}, {ty:+.1f} deg", (255, 160, 60)),
+        (f"height scale {st['z_scale']:.2f}" if st["z_scale"] > 0 else "not calibrated yet", (160, 160, 160)),
+    ]
+    if st["stop"] and st["state"] != 2:
+        lines.append((f"last stop: {BOUNCE_STOPS[st['stop']] if st['stop'] < len(BOUNCE_STOPS) else '?'}",
+                      (0, 140, 255)))
+    for i, (txt, cl) in enumerate(lines):
+        if txt:
+            cv2.putText(frame, txt, (mx0 + S + 10, my0 + 12 + i * 17), font, 0.42, cl, 1, cv2.LINE_AA)
+
+    # --- the ball's height over the last TRACE_S seconds ---
+    gx0, gy0, gw, gh = px0 + 10, py0 + 156, BP_W - 20, 84
+    cv2.rectangle(frame, (gx0, gy0), (gx0 + gw, gy0 + gh), (60, 60, 60), 1)
+    hmax = 100.0
+    def gy(h):
+        return int(gy0 + gh - 2 - max(0.0, min(hmax, h)) / hmax * (gh - 4))
+    for h in (20, 40, 60, 80):
+        cv2.line(frame, (gx0 + 1, gy(h)), (gx0 + gw - 1, gy(h)), (45, 45, 45), 1)
+        cv2.putText(frame, str(h), (gx0 + 3, gy(h) - 2), font, 0.3, (110, 110, 110), 1, cv2.LINE_AA)
+    cv2.line(frame, (gx0 + 1, gy(st["plate_mm"])), (gx0 + gw - 1, gy(st["plate_mm"])), (0, 0, 180), 1)
+    now = time.monotonic()
+    pts = [(int(gx0 + gw - 1 - (now - t) / TRACE_S * (gw - 2)), gy(h)) for t, h in height_trace]
+    if len(pts) > 1:
+        cv2.polylines(frame, [np.array(pts, np.int32).reshape(-1, 1, 2)], False, (0, 220, 255), 1, cv2.LINE_AA)
+    cv2.putText(frame, "ball height, mm (red: plate)", (gx0 + gw - 190, gy0 + 12), font, 0.35,
+                (150, 150, 150), 1, cv2.LINE_AA)
+
+# ─────────────────────────────────────────────────────────────
 # MAIN LOOP
 # ─────────────────────────────────────────────────────────────
 try:
     while True:
         receive_packets()
 
-        raw_frame = picam2.capture_array()
+        req       = picam2.capture_request()
+        raw_frame = req.make_array("main")
+        ts_frame  = req.get_metadata()["SensorTimestamp"] / 1e9   # end of the exposure, monotonic clock
+        req.release()
         frame     = cv2.remap(raw_frame, map1, map2, cv2.INTER_LINEAR)
 
         ball = tracker.update(frame)
@@ -283,16 +395,32 @@ try:
         X_real, Y_real, Z_depth = ball.x, ball.y, ball.z
         vx, vy, vz = ball.vx, ball.vy, ball.vz
         draw_x, draw_y, radius = int(ball.u), int(ball.v), int(ball.r)
+        # this frame's own height (mm from the camera) and its noise, for the bounce pattern
+        zc = sigma = 0.0
+        if ball.found and ball.r > RADIUS_BIAS_PX + 1:
+            d = math.hypot(ball.u - CX, ball.v - CY)
+            zc = FX * REAL_BALL_DIAMETER_MM / 2 * math.sqrt(1 + (d / FX) ** 2) / (ball.r - RADIUS_BIAS_PX)
+            sigma = zc * zc * RADIUS_NOISE_PX / (FX * REAL_BALL_DIAMETER_MM / 2) + 0.5
 
         if is_found and not isStarted:
             send_packet(PACKET_TYPE_START, b'')
             isStarted = True
         if isStarted:
+            age = time.monotonic() - (ts_frame - EXPOSURE_S / 2)
             ball_payload = struct.pack('<Bffffff',
                 is_found,
                 float(X_real), float(Y_real), float(Z_depth),
-                float(vx),     float(vy),     float(vz))
+                float(age),    float(sigma),  float(zc))
             send_packet(PACKET_TYPE_BALL_DATA, ball_payload)
+
+        # the ball's height above its resting level, for the bounce panel
+        if current_pattern == PATTERN_BOUNCE and bounce_status and bounce_status["zc_ref"] > 0:
+            tnow = time.monotonic()
+            if zc > 0:
+                scale = bounce_status["z_scale"] or 1.0
+                height_trace.append((tnow, (zc - bounce_status["zc_ref"]) * scale))
+            while height_trace and tnow - height_trace[0][0] > TRACE_S:
+                height_trace.popleft()
 
         # GUI
         clean_frame = frame.copy()   # undrawn, for the 'd' snapshot
@@ -330,7 +458,8 @@ try:
         hints = [
             "1:CENTER  2:CIRCLE",
             "3:STAR    4:FIG.8",
-            "5:CYCLE   M:mask  D:snapshot  ESC:quit",
+            "5:CYCLE   6:BOUNCE",
+            "M:mask  D:snapshot  ESC:quit",
         ]
         for hi, htxt in enumerate(hints):
             cv2.putText(frame, htxt,
@@ -338,9 +467,12 @@ try:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (160, 160, 160), 1, cv2.LINE_AA)
 
         t_elapsed = time.time() - pattern_start_time
-        draw_pattern_panel(frame, t_elapsed,
-                           ball_x_mm=X_real, ball_y_mm=Y_real,
-                           ball_found=bool(is_found))
+        if current_pattern == PATTERN_BOUNCE:
+            draw_bounce_panel(frame, X_real, Y_real, bool(is_found))
+        else:
+            draw_pattern_panel(frame, t_elapsed,
+                               ball_x_mm=X_real, ball_y_mm=Y_real,
+                               ball_found=bool(is_found))
 
         cv2.imshow("Ball Tracking", frame)
         if log_file is not None:
@@ -390,6 +522,14 @@ try:
         elif key == ord('5'):
             send_pattern_to_teensy(4)
             current_pattern_text = "CYCLE ALL"
+        elif key == ord('6'):
+            # the ball must be on the plate; the Teensy lowers it, centres the ball,
+            # calibrates the height once, then launches and keeps it bouncing
+            send_pattern_to_teensy(PATTERN_BOUNCE)
+            current_pattern      = PATTERN_BOUNCE
+            current_pattern_text = PATTERN_NAMES[PATTERN_BOUNCE]
+            pattern_start_time   = time.time()
+            height_trace.clear()
 
 except KeyboardInterrupt:
     print("\nStopped.")

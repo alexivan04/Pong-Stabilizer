@@ -21,7 +21,7 @@ towards M0/M3 (back).
 
     pip install mujoco numpy opencv-python-headless matplotlib
     firmware_host/build.sh                 # also rebuilt automatically when teensy_code changes
-    python twin.py                         # viewer; keys 0-6 = pattern (0 CENTER .. 4 cycle, 5/6 steps),
+    python twin.py                         # viewer; keys 0-7 = pattern (0 CENTER .. 4 cycle, 5/6 steps, 7 BOUNCE),
                                            # 8 take the ball off, 9 put it down 40 mm off centre
     python sim_test_runner.py --runs 1 --out sim_runs/test.csv.gz   # ~8.5 min sim, ~1 min wall
     python compare.py sim_runs/test.csv.gz # report metrics, real vs twin
@@ -41,6 +41,8 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
 | `compare.py` | `analyze_tests.py` metrics for a simulated log, next to `metrics.json` |
 | `calibrate.py` | static fit (low stop, Z bias, delay) and dynamic grid search |
 | `experiments/bounce.py` | prototype of controlled vertical bouncing (Kalman filter on height) |
+| `experiments/bounce_fw.py` | the firmware's BOUNCE (`teensy_code/src/bounce.cpp`) on the twin, with rig-like errors (camera tilt, height scale, frame age, a sideways throw); `pattern_on_s` runs it as a pattern of the normal firmware |
+| `experiments/launch_test.py` | launch-only runs (the plate's throw) on the twin |
 | `experiments/dry_run.py` | the firmware's ball-free dry runs (`teensy_code/src/dryRun.cpp`) on the twin: arm lag, lost steps, DIR errors, plate bend and leg push |
 | `experiments/record_playback.py` | records the firmware balancing a ball on the twin into `teensy_code/include/playbackData.h`, which the playback dry run replays on the rig |
 | `octobouncer*.xml`, `meshes/`, `build_model.py`, `holes.py` | the CAD-generated model (unchanged) |

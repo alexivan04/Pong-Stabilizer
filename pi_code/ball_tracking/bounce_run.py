@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Pi side of the bounce firmware (teensy_code/src/bounce.cpp, -DBOUNCE_MODE):
+"""Recorded bounce run without the GUI (teensy_code/src/bounce.cpp: the normal
+firmware's BOUNCE pattern, or the -DBOUNCE_MODE build):
 sends START, then one ball packet per frame with, in the trailing floats,
 
     the frame's age (s): from the middle of its exposure to now
@@ -66,6 +67,7 @@ for _ in range(30):
 t0 = time.monotonic()
 threading.Thread(target=reader, daemon=True).start()
 send_packet(3, b"")
+send_packet(4, bytes([7]))   # the BOUNCE pattern (the normal firmware; the bounce-only build ignores it)
 print("START sent", flush=True)
 
 rows, crops, origins = [], [], []

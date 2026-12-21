@@ -14,8 +14,8 @@ static void processPacket() {
 
     if (packetType == PACKET_TYPE_BALL_DATA) {
         memcpy(&ballData, &rxBuffer[2], sizeof(BallData));
-        // the packet's three trailing floats (vx, vy, vz from the tracker; the
-        // bounce runner puts its own values there, see bounce.cpp)
+        // the packet's three trailing floats: the frame's age, the height's
+        // standard deviation and the ball's height from the camera (bounce.cpp)
         if (rxBuffer[1] >= sizeof(BallData) + sizeof(ballExtra))
             memcpy(ballExtra, &rxBuffer[2 + sizeof(BallData)], sizeof(ballExtra));
         ballPackets++;
@@ -104,6 +104,17 @@ void sendTargetPos(float tx, float ty, float heightDeg) {
     Serial1.write(PACKET_TYPE_TARGET_POS);
     Serial1.write(payload_size);
     Serial1.write(payload, 12);
+    Serial1.write(checksum);
+    Serial1.write(END_BYTE);
+}
+
+void sendBounceStatus(const uint8_t *payload, uint8_t size) {
+    byte checksum = PACKET_TYPE_BOUNCE_STATUS ^ size;
+    for (int i = 0; i < size; i++) checksum ^= payload[i];
+    Serial1.write(START_BYTE);
+    Serial1.write(PACKET_TYPE_BOUNCE_STATUS);
+    Serial1.write(size);
+    Serial1.write(payload, size);
     Serial1.write(checksum);
     Serial1.write(END_BYTE);
 }

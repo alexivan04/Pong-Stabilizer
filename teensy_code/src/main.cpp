@@ -37,6 +37,7 @@ void runDryRun();
 #ifdef BOUNCE_MODE
 void runBounce();
 #endif
+float runBounceSession(float fromDeg, float share[4], bool allowExit);
 
 // ==========================================
 // --- TRAJECTORY GENERATOR ---
@@ -364,6 +365,7 @@ void runPongLoop() {
     uint32_t lastUpdate = millis();
     uint32_t lastSeen   = millis();
     bool homed = true;   // just zeroed at start-up
+    float lastShare[4] = {0, 0, 0, 0};   // the arms' tilt share last sent (for the bounce pattern)
 
     while (true) {
         checkSerial();
@@ -379,6 +381,17 @@ void runPongLoop() {
             } else {
                 sendPatternChange((uint8_t)currentPattern);
             }
+        }
+
+        // BOUNCE: bounce.cpp takes the arms from here until another pattern is
+        // chosen, and hands them back at H0 with the ball centred; the height
+        // control then rises from there like at start-up
+        if (currentPattern == PATTERN_BOUNCE) {
+            heightDeg = runBounceSession(heightDeg, lastShare, true);   // the PID runs on, warm
+            lastUpdate = millis();
+            lastSeen   = millis();
+            homed = false;
+            continue;
         }
 
         if (millis() - lastUpdate >= 5) {
@@ -415,6 +428,7 @@ void runPongLoop() {
             // mixed as corner heights on a flat plate (plateCurve.h)
             const float share[4] = {-motorAngles[0], -motorAngles[1], -motorAngles[2], -motorAngles[3]};
             float arm[4];
+            for (int i = 0; i < 4; i++) lastShare[i] = share[i];
             flatPlateArms(heightDeg, share, arm);
             setArms(arm[0], arm[1], arm[2], arm[3]);
 

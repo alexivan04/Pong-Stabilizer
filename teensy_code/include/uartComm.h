@@ -11,6 +11,7 @@ const byte PACKET_TYPE_PID_UPDATE = 2;
 const byte PACKET_TYPE_START = 3;
 const byte PACKET_TYPE_PATTERN_CHANGE = 4;  // bidirectional: pattern index
 const byte PACKET_TYPE_TARGET_POS     = 5;  // Teensy -> Pi: current target (tx, ty) + plate height deg
+const byte PACKET_TYPE_BOUNCE_STATUS  = 6;  // Teensy -> Pi: the bounce pattern's state (bounce.cpp)
 
 struct __attribute__((packed)) BallData {
   uint8_t is_found;
@@ -34,5 +35,6 @@ extern volatile boolean isStarted;
 void checkSerial();
 void sendPatternChange(uint8_t patternIndex);
 void sendTargetPos(float tx, float ty, float heightDeg);
+void sendBounceStatus(const uint8_t *payload, uint8_t size);
 
 #endif // UART_COMM_H

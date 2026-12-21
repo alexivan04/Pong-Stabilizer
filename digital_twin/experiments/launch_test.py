@@ -58,7 +58,7 @@ def run(seed=0, tq=0.4, seconds=52.0, x0=25.0, y0=-15.0, view=False, v=600.0, up
             placed = True
         for t_send, ts, b in tw.step():
             if placed:
-                lnk.ball(b, t_send)
+                lnk.ball(b, t_send, ts)
         if len(launches) < len(LAUNCH_AT) and tr >= LAUNCH_AT[len(launches)]:
             X, Y, _ = tw.camera_coords(d.xpos[tw.bid])
             launches.append((round(tr, 2), round(X, 1), round(Y, 1)))

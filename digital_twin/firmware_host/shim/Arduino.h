@@ -46,6 +46,7 @@ class HardwareSerialHost {
 public:
     explicit HardwareSerialHost(int id) : id_(id) {}
     void begin(uint32_t) {}
+    void addMemoryForWrite(void *, size_t) {}
     int available();
     int read();
     size_t write(uint8_t b);

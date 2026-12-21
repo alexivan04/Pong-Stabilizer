@@ -1,29 +1,36 @@
-// Bouncing the ball at the plate's centre (closed loop). Built only with
-// -DBOUNCE_MODE (see main.cpp); the normal firmware never runs it. The
-// controller is the twin's prototype (digital_twin/experiments/bounce.py):
+// Bouncing the ball at the plate's centre (closed loop): the BOUNCE pattern
+// (PATTERN_BOUNCE, key 6 in the GUI) of the normal firmware, which calls
+// runBounceSession() while that pattern is selected; -DBOUNCE_MODE builds a
+// firmware that only bounces (runBounce()). The controller:
 //
-//   RISE     from the low stop to H0_DEG
+//   RISE     from where the arms are (the balancing loop's height, or the low
+//            stop) to H0_DEG
 //   CENTRE   at H0_DEG the normal PID brings the ball to the centre; once it has
 //            been still there for CENTRE_OK_S its tilt eases out and the ball's
 //            resting height becomes the reference
-//   BOUNCE   launch (peak LAUNCH_V, as the launch tests), then for every
-//            landing a raised-cosine stroke timed and sized for an apex of
-//            H_TARGET_MM, and a short tilt at the impact that sends the ball
-//            back towards the centre
+//   CALIB    once: the plate lifts the resting ball and the camera's height
+//            change is scaled to that
+//   BOUNCE   launch (peak LAUNCH_V), then the plate vibrates (the rhythm, see
+//            VIB_HZ) and a steady tilt steers the ball to the centre
+//            (-DBNC_STROKES: the earlier camera-timed strokes instead)
 //   LOWER    when the ball rests, is lost or strays: back down to H0_DEG, then
 //            CENTRE again (no ball for PARK_AFTER_S: down onto the stops)
 //
 // The Pi sends the usual ball packet with, in its trailing floats, the frame's
 // age at sending (s), the height's standard deviation (mm) and the ball's
 // height from this frame alone (mm from the camera, radius bias removed);
-// see pi_code/ball_tracking/bounce_run.py.
-#ifdef BOUNCE_MODE
+// see pi_code/ball_tracking/4_gui_track_w_mode.py and bounce_run.py. It gets
+// a BOUNCE_STATUS packet back every STATUS_EVERY_S.
 
 #include <Arduino.h>
 #include "stepperWrapper.h"
 #include "uartComm.h"
 #include "inverseKinematics.h"
 #include "plateCurve.h"
+#include "patterns.h"
+
+extern uint8_t pendingPattern;
+extern bool    pendingPatternFlag;
 
 extern stepperWrapper stepper_1, stepper_2, stepper_3, stepper_4;
 
@@ -100,6 +107,10 @@ const float PARK_AFTER_S = 5.0f;
 const float LOWER_MM_S   = 40.0f;
 const float G_MM         = 9810.0f;
 const float DT           = 0.001f;
+const float STATUS_EVERY_S = 0.05f;
+// a session restarts (from CENTRE, between launches) after this long, so its
+// float clock keeps millisecond resolution
+const float SESSION_MAX_S = 1800.0f;
 
 // leg (arm tip) positions in the Pi's ball coordinates, mm (from the twin;
 // the same signs as computeMotorAngles' mixing: M0/M1 at +X, M0/M3 at +Y)
@@ -442,7 +453,33 @@ static void track(stepperWrapper &s, int sign, float deg, float degPerS) {
 enum State { S_RISE, S_CENTRE, S_BOUNCE, S_LOWER, S_PARK, S_CALIB };
 static const char *STATE_NAME[] = {"RISE", "CENTRE", "BOUNCE", "LOWER", "PARK", "CALIB"};
 
-void runBounce() {
+static int launches = 0, hops = 0, bestHops = 0;
+static uint8_t stopReason = 0;          // 0 -, 1 resting, 2 lost, 3 strayed, 4 pattern change
+static float apexLast = 0, flightTop = 0; static bool inAir = false;
+static float zcRef = 0, zScale = 1.0f; static bool calibrated = false;
+
+static void sendStatus(uint8_t state, float t) {
+    struct __attribute__((packed)) {
+        uint8_t state, stopReason; uint16_t launches, hops, bestHops;
+        float bounceS, apex, tiltX, tiltY, zcRef, zScale, plateMm;
+    } p;
+    float tx, ty;
+    plateTilt(t, tx, ty);
+    p.state = state; p.stopReason = stopReason;
+    p.launches = launches; p.hops = hops; p.bestHops = bestHops;
+    p.bounceS = state == 2 ? t - tLaunch : 0.0f;
+    p.apex = apexLast; p.tiltX = tx * 180 / PI; p.tiltY = ty * 180 / PI;
+    p.zcRef = zcRef; p.zScale = calibrated ? zScale : 0.0f;
+    p.plateMm = plateBase(t);
+    sendBounceStatus((const uint8_t *)&p, sizeof(p));
+}
+
+static void bounceInit() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    static uint8_t txMore[128];
+    Serial1.addMemoryForWrite(txMore, sizeof(txMore));   // a status packet never blocks the loop
     zH0 = plateZ(H0_DEG);
     T1 = 2.0f * LAUNCH_V / (LAUNCH_UP_G * G_MM);
     T2 = 2.0f * LAUNCH_V / (LAUNCH_DN_G * G_MM);
@@ -455,6 +492,23 @@ void runBounce() {
 #endif
     Serial.printf("BNC: bounce at %.0f deg, launch %.0f mm/s (%.1f mm up), apex target %.0f mm, e %.2f\n",
                   H0_DEG, LAUNCH_V, launchTop, H_TARGET_MM, E_EST);
+}
+
+// One bounce session: from the arms at fromDeg with the tilt share[4] (deg an
+// arm, as flatPlateArms), until another pattern is chosen (allowExit) or
+// SESSION_MAX_S. Leaves the plate at H0_DEG, the ball centred, and its tilt in
+// share[4]; returns H0_DEG.
+float runBounceSession(float fromDeg, float share[4], bool allowExit) {
+    bounceInit();
+    // a fresh plan and plate motion; what was learned (height scale, launch
+    // tilt, steady push) carries over
+    baseMode = B_HOLD; baseHold = 0; nStrokes = nTilts = 0;
+    vibT0 = vibStopT = 1e9f;
+    steerFromX = steerFromY = steerToX = steerToY = 0; steerT0 = -10;
+    fOn = false; nXY = 0; nMean = 0; lastAirT = lastSteerT = lastReport = 0;
+    for (int i = 0; i < 4; i++) pidShare[i] = share[i];
+    bool riseWithPid = allowExit || fromDeg >= H0_DEG - 0.1f;   // the ball is on and centred (from the balancing loop or a restart)
+    bool exitWanted = false;
 
     stepperWrapper *st[4] = {&stepper_1, &stepper_2, &stepper_3, &stepper_4};
     const int sign[4] = {-1, 1, -1, 1};   // up is negative steps on M0/M2 (as setArms)
@@ -464,19 +518,18 @@ void runBounce() {
     uint32_t t0 = micros(), next = 0;
     uint32_t seenPackets = ballPackets;
     float lastFound = -100.0f, centreOkSince = -1.0f, restSince = -1.0f;
-    float zcSum = 0; int zcN = 0; float zcRef = 0;
-    float zScale = 1.0f; bool calibrated = false;
+    float zcSum = 0; int zcN = 0;
     float calSum[2] = {0, 0}; int calN[2] = {0, 0};
     float pidRaw[4] = {0, 0, 0, 0};
     uint32_t lastPid = 0;
     bool pidOn = false;
-    int bounces = 0, launches = 0;
+    float lastStatus = -1;
     float easeStart = -1;   // the PID's tilt easing out before a launch
     float pidFrom = -100;   // the PID's tilt eases in from here after a bounce
     // initArms() has lifted the arms to ARM_MIN_DEG: rise from there (rising
     // from 0 jumped them back down into the stops). PARK lowers smoothly to 0,
     // where START found them, so a reboot zeroes them at the same place.
-    float riseFrom = ARM_MIN_DEG;
+    float riseFrom = fromDeg;
 
     auto enter = [&](State s, float t) {
         state = s; tState = t;
@@ -490,6 +543,15 @@ void runBounce() {
         next += 1000;
         float t = us * 1e-6f;
 
+        // ---- pattern change from the Pi ----
+        if (pendingPatternFlag) {
+            if (pendingPattern == PATTERN_BOUNCE || !allowExit) {
+                pendingPatternFlag = false;
+                sendPatternChange(PATTERN_BOUNCE);
+            } else exitWanted = true;   // main.cpp switches once this returns
+        }
+        if (t - lastStatus >= STATUS_EVERY_S) { lastStatus = t; sendStatus(state, t); }
+
         // ---- a new frame ----
         bool fresh = ballPackets != seenPackets;
         seenPackets = ballPackets;
@@ -500,8 +562,21 @@ void runBounce() {
 #ifndef BNC_STROKES
             float hAbove = (ballExtra[2] - zcRef) * zScale - plateZ_(tMeas);
             addXY(tMeas, ballData.x, ballData.y, hAbove);
-            if (hAbove > 6.0f || tMeas < tLaunch + 0.5f) lastAirT = t;
+            // in the air: well above the height's noise (one frame's height is
+            // +-5 mm), which a ball bouncing at ~40 mm passes every hop
+            if (hAbove > 15.0f || tMeas < tLaunch + 0.5f) lastAirT = t;
             apexWin = max(apexWin, hAbove);
+            // hops: up past 60 % of the last apex (10-25 mm), then back under 35 %
+            // of this one's top (at 60 fps a frame rarely catches the ball lower)
+            if (tMeas > tLaunch + T1 + T2 + 0.05f) {
+                // (capped: a noisy frame must not raise them out of reach)
+                if (hAbove > constrain(0.6f * apexLast, 10.0f, 25.0f)) inAir = true;
+                if (inAir) flightTop = max(flightTop, hAbove);
+                if (inAir && hAbove < constrain(0.35f * flightTop, 4.0f, 15.0f)) {
+                    inAir = false; hops++; bestHops = max(bestHops, hops);
+                    apexLast = flightTop; flightTop = 0;
+                }
+            }
         }
         if (false) {
             float tMeas = 0;
@@ -516,13 +591,22 @@ void runBounce() {
         float r = sqrtf(sq(ballData.x) + sq(ballData.y));
         switch (state) {
         case S_RISE:
-            if (t - tState >= RISE_S) { baseMode = B_HOLD; baseHold = 0; enter(S_CENTRE, t); centreOkSince = -1; zcN = 0; }
+            if (t - tState >= RISE_S) { riseWithPid = true; baseMode = B_HOLD; baseHold = 0; enter(S_CENTRE, t); centreOkSince = -1; zcN = 0; }
             break;
         case S_CENTRE: {
             bool ok = found && t - lastFound < 0.1f && r < CENTRE_TOL_MM;
             if (!ok) { centreOkSince = -1; zcN = 0; zcSum = 0; }
             else if (centreOkSince < 0) centreOkSince = t;
             if (ok && fresh && t - centreOkSince > CENTRE_OK_S - 0.5f) { zcSum += ballExtra[2]; zcN++; }
+            if (exitWanted || t > SESSION_MAX_S) {
+                easeStart = -1;   // no launch
+                if (t - tState > 0.6f) {    // the PID has eased back in after LOWER
+                    for (int i = 0; i < 4; i++) share[i] = pidShare[i];
+                    Serial.printf("BNC: session ends at %.1f s (%s)\n", t, exitWanted ? "pattern change" : "restart");
+                    return H0_DEG;
+                }
+                break;
+            }
             if (t - lastFound > PARK_AFTER_S && t - tState > PARK_AFTER_S) { easeStart = -1; enter(S_PARK, t); break; }
             if (!calibrated && t - tState >= CENTRE_MIN_S && centreOkSince >= 0 && t - centreOkSince >= CENTRE_OK_S) {
                 calSum[0] = calSum[1] = 0; calN[0] = calN[1] = 0;
@@ -556,7 +640,7 @@ void runBounce() {
                 }
                 hCmd = H_TARGET_MM; flightMax = 0;
                 fStart(t);
-                launches++;
+                launches++; hops = 0; inAir = false; flightTop = 0; apexLast = 0; stopReason = 0;
                 Serial.printf("BNC: launch %d at %.2f s (ball %.1f, %.1f mm, ref %.1f mm, steer %.2f, %.2f deg)\n",
                               launches, t, ballData.x, ballData.y, zcRef, steerToX * 180 / PI, steerToY * 180 / PI);
                 enter(S_BOUNCE, t);
@@ -602,7 +686,6 @@ void runBounce() {
             if (planned && t > plannedTI + 0.01f) {
                 planned = false;
                 nPlanned++;
-                bounces++;
                 // ---- steering, once a hop: from the flight that just ended ----
                 {
                     float from = lastMarkTI;   // the impact (or the launch's push) that started this flight
@@ -648,8 +731,10 @@ void runBounce() {
             if (restSince >= 0 && t - restSince > REST_S && t - tLaunch > 1.0f) why = "resting";
             if (t - lastFound > LOST_S) why = "lost";
             if (found && r > STRAY_MM) why = "strayed";
+            if (exitWanted) why = "pattern change";
             if (why) {
-                Serial.printf("BNC: stop (%s) after %d hops\n", why, nPlanned);
+                stopReason = why[0] == 'r' ? 1 : why[0] == 'l' ? 2 : why[0] == 's' ? 3 : 4;
+                Serial.printf("BNC: stop (%s) after %d hops\n", why, hops);
                 float b = plateBase(t);
                 if (haveLaunchV) {
                     launchTiltX = constrain(launchTiltX - LAUNCH_TILT_GAIN * launchVx / LAUNCH_V, -MAX_LAUNCH_TILT, MAX_LAUNCH_TILT);
@@ -674,8 +759,9 @@ void runBounce() {
             if (tc >= hold1 && rampTo != 0) { rampFrom = CAL_MM; rampTo = 0; rampT0 = t; }
             int k = (tc > up + 0.3f && tc < hold1) ? 1 : (tc > down + 0.3f && tc < hold2) ? 0 : -1;
             if (k >= 0 && fresh && found) { calSum[k] += ballExtra[2]; calN[k]++; }
-            if (!found || t - lastFound > 0.2f || r > 20.0f) {   // the ball moved: back down, centre, retry
-                Serial.printf("BNC: calibration aborted\n");
+            // the ball moved or is gone (a single missed frame is no reason): back down, centre, retry
+            if (exitWanted || t - lastFound > 0.2f || (found && r > 20.0f)) {
+                Serial.printf("BNC: calibration aborted (%s, ball %.0f, %.0f mm)\n", exitWanted ? "pattern change" : found ? "ball moved" : "ball lost", ballData.x, ballData.y);
                 float b = plateBase(t);
                 baseMode = B_RAMP; rampFrom = b; rampTo = 0; rampT0 = t; rampDur = max(0.6f, b / LOWER_MM_S);
                 enter(S_LOWER, t);
@@ -700,7 +786,10 @@ void runBounce() {
             }
             break;
         case S_PARK:
-            if (found && t - lastFound < 0.05f && t - tState > 2.0f) { riseFrom = 0.0f; enter(S_RISE, t); }
+            // a ball (or another pattern: the balancing loop starts from H0)
+            if ((exitWanted || (found && t - lastFound < 0.05f)) && t - tState > 2.0f) {
+                riseFrom = 0.0f; riseWithPid = false; enter(S_RISE, t);
+            }
             break;
         }
 
@@ -709,7 +798,7 @@ void runBounce() {
         if (state == S_CENTRE) env = min(easeStart >= 0 ? cosRamp(1, 0, (t - easeStart) / EASE_S) : 1.0f,
                                          cosRamp(0, 1, (t - pidFrom) / 0.5f));
         if (state == S_CALIB) env = 1;
-        if (state == S_RISE) env = cosRamp(0, 1, (t - tState - 0.5f) / 0.5f);
+        if (state == S_RISE) env = riseWithPid ? 1.0f : cosRamp(0, 1, (t - tState - 0.5f) / 0.5f);
         if (env > 0 && found && t - lastFound < 0.1f) {
             if (us - lastPid >= 5000) {
                 lastPid = us;
@@ -745,4 +834,9 @@ void runBounce() {
     }
 }
 
-#endif
+// the bounce-only firmware (-DBOUNCE_MODE): sessions forever, from the arms
+// initArms() left at ARM_MIN_DEG
+void runBounce() {
+    float share[4] = {0, 0, 0, 0}, h = ARM_MIN_DEG;
+    while (true) h = runBounceSession(h, share, false);
+}

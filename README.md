@@ -3,7 +3,8 @@
 A ball-on-plate balancer: a camera under a clear acrylic plate tracks a ping-pong
 ball, and four stepper-driven arms tilt the plate to hold the ball still or move it
 along patterns (circle, star, figure 8). It also keeps the plate at a set height
-using the ball's distance from the camera.
+using the ball's distance from the camera, and can bounce the ball at the plate's
+centre (the BOUNCE pattern).
 
 - **Raspberry Pi 5**: camera, ball detection, GUI, sends the ball position.
 - **Teensy 4.1**: PID control, target patterns, plate height, stepper motion.
@@ -129,6 +130,7 @@ Pong-Stabilizer/
 │       ├── 4_gui_track_pid.py    tracker with live PID sliders
 │       ├── 4_headless_track.py   tracker without GUI
 │       ├── 5_test_runner.py      automated test protocol (separate from the trackers)
+│       ├── bounce_run.py         recorded BOUNCE run without the GUI (frames + Teensy log)
 │       ├── 1_tune_color.py       HSV slider tuner (only for DETECTOR_MODE = "sliders")
 │       ├── hsv_values.txt        HSV window for slider mode
 │       ├── cam_calib_fisheye.npz camera calibration used by the trackers
@@ -138,6 +140,8 @@ Pong-Stabilizer/
     ├── platformio.ini            depends on TeensyTimerTool
     ├── src/
     │   ├── main.cpp              start-up, patterns, edge guard, height loop, re-homing, main loop
+    │   ├── bounce.cpp            the BOUNCE pattern (launch, vibrating plate, steering)
+    │   ├── dryRun.cpp            ball-free test runs (-DBOUNCE_DRY_RUN builds only)
     │   ├── inverseKinematics.cpp PID + tilt mixing
     │   ├── stepperWrapper.cpp    timer-driven stepper motion with acceleration (max 10000 steps/s)
     │   ├── uartComm.cpp          packet parser + Teensy -> Pi messages
@@ -212,6 +216,7 @@ tracker is started.
    |---|---|
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
+   | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. The panel shows the state, hops, apex, tilt and the ball's height. Any other key hands back to balancing |
    | `m` | show / hide the detection mask |
    | `d` | save a snapshot (`snapshot_<time>_frame.png` + `_mask.png`) |
    | `Esc` | quit |
