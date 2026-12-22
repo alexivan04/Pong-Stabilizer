@@ -7,9 +7,10 @@ import struct
 import signal
 import math
 import os
+import sys
 from collections import deque
 
-from ball_detector import (WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, EXPOSURE_US, REAL_BALL_DIAMETER_MM,
+from ball_detector import (FRAMERATE, full_frame, WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, EXPOSURE_US, REAL_BALL_DIAMETER_MM,
                            GAIN_MIN, GAIN_MAX, create_tracker, load_gain, load_undistort, save_gain,
                            start_camera)
 from gui_window import GuiWindow
@@ -178,8 +179,12 @@ def receive_packets():
 # --- CAMERA CONFIG ---
 map1, map2, new_K = load_undistort()
 FX, CX, CY = new_K[0, 0], new_K[0, 2], new_K[1, 2]
-EXPOSURE_S = min(EXPOSURE_US / 1e6, 1 / 60.0)   # the camera caps it at the frame time
-picam2  = start_camera()
+# --fps N: faster than 60 by reading only a band of the sensor (see ball_detector
+# band_for: at 90 fps the plate's front and back edges are cut off)
+CAMERA_FPS = float(sys.argv[sys.argv.index("--fps") + 1]) if "--fps" in sys.argv else FRAMERATE
+picam2  = start_camera(CAMERA_FPS)
+EXPOSURE_S = picam2.exposure_s
+frame_times = deque(maxlen=120)   # for the measured frame rate on screen
 camera_gain = load_gain()
 tracker = create_tracker(new_K)
 
@@ -458,7 +463,8 @@ try:
         raw_frame = req.make_array("main")
         ts_frame  = req.get_metadata()["SensorTimestamp"] / 1e9   # end of the exposure, monotonic clock
         req.release()
-        frame     = cv2.remap(raw_frame, map1, map2, cv2.INTER_LINEAR)
+        frame_times.append(ts_frame)
+        frame     = cv2.remap(full_frame(picam2, raw_frame), map1, map2, cv2.INTER_LINEAR)
 
         ball = tracker.update(frame)
         is_found = 1 if ball.found else 0
@@ -517,6 +523,14 @@ try:
             cv2.putText(frame, f"Plate: {plate_height_deg:.1f} deg" + (" (limit)" if at_limit else ""),
                         (20, 250), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                         (0, 0, 255) if at_limit else (255, 255, 255), 2)
+        if len(frame_times) > 10:
+            fps_now = (len(frame_times) - 1) / (frame_times[-1] - frame_times[0])
+            # (an empty plate makes the detector search all of it every frame: slower)
+            cv2.putText(frame, f"{fps_now:.0f} fps", (WIDTH - 110, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                        (255, 255, 255) if fps_now > 0.9 * picam2.fps else (0, 140, 255), 2)
+            if picam2.band:
+                cv2.putText(frame, f"of {picam2.fps:.0f}, rows {picam2.band[0]}/1088", (WIDTH - 190, 52),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1, cv2.LINE_AA)
         cv2.putText(frame, f"Vx: {vx:.1f}", (20, 160),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
         cv2.putText(frame, f"Vy: {vy:.1f}", (20, 190),

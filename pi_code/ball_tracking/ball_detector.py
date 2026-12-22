@@ -125,21 +125,89 @@ PATTERN_SCALE = 1.0
 # =============================================================
 # Camera helpers
 # =============================================================
-def start_camera():
+# --- FASTER THAN 60 FPS (optional; tools/crop_fps_test.py measured it) ---
+# The sensor's frame rate depends on how many rows it reads: about
+# 67500 / (rows + 30) fps (60.4 at all 1088). For more than 60 fps it reads
+# only a band of rows around the middle (set with media-ctl before the camera
+# starts), and full_frame() puts that band back at its place in a 640x480
+# frame, black above and below, so the undistortion, the plate's position and
+# the detector stay as they are. The plate spans ~850 of the 1088 rows: at 75
+# fps all of it is seen, at 90 fps rows are lost at its front and back edges.
+SENSOR_W, SENSOR_H = 1456, 1088
+BAND_STEP = 68           # rows: the band then maps onto whole, even output rows (480/1088 = 15/34)
+
+
+def band_for(fps):
+    """(sensor rows, output rows, output row of the band's top), None for <= 60 fps."""
+    if fps <= FRAMERATE:
+        return None
+    rows = BAND_STEP * int((67500.0 / fps - 30) / BAND_STEP)
+    rows = max(BAND_STEP, min(SENSOR_H, rows))
+    h = rows * HEIGHT // SENSOR_H
+    return rows, h, (SENSOR_H - rows) // 2 * HEIGHT // SENSOR_H
+
+
+def set_sensor_rows(rows=SENSOR_H):
+    """Reads only rows sensor rows around the middle from the next camera start
+    (all of them: the normal full frame). False if media-ctl can't."""
+    import re
+    import subprocess
+    y = (SENSOR_H - rows) // 2
+    for m in range(8):
+        dev = f"/dev/media{m}"
+        if not os.path.exists(dev):
+            continue
+        try:
+            p = subprocess.run(["media-ctl", "-d", dev, "-p"], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        e = re.search(r"entity \d+: (imx296 [0-9a-f]+-001a)", p.stdout)
+        if e:
+            fmt = f"'{e.group(1)}':0 [fmt:SBGGR10_1X10/{SENSOR_W}x{rows} crop:(0,{y})/{SENSOR_W}x{rows}]"
+            return subprocess.run(["media-ctl", "-d", dev, "--set-v4l2", fmt],
+                                  capture_output=True, timeout=5).returncode == 0
+    return False
+
+
+def start_camera(fps=FRAMERATE):
+    """The camera at fps (60: the full sensor). Its .band is band_for(fps) and
+    .exposure_s the exposure time; pass its frames through full_frame()."""
     from picamera2 import Picamera2
+    band = band_for(fps)
+    if not set_sensor_rows(band[0] if band else SENSOR_H) and band:
+        print("could not set the sensor's rows (media-ctl): 60 fps")
+        band, fps = None, FRAMERATE
     picam2 = Picamera2()
-    config = picam2.create_preview_configuration(
-        main={"size": (WIDTH, HEIGHT), "format": "BGR888"})
+    if band:
+        # a cropped sensor only starts without the raw stream
+        config = picam2.create_preview_configuration(main={"size": (WIDTH, band[1]), "format": "BGR888"}, raw=None)
+    else:
+        config = picam2.create_preview_configuration(main={"size": (WIDTH, HEIGHT), "format": "BGR888"})
     picam2.configure(config)
+    frame_us = int(1e6 / fps)
+    exposure_us = EXPOSURE_US if not band else frame_us - 500
     picam2.set_controls({
-        "FrameDurationLimits": (int(1e6 / FRAMERATE), int(1e6 / FRAMERATE)),
-        "ExposureTime": EXPOSURE_US,
+        "FrameDurationLimits": (frame_us, frame_us),
+        "ExposureTime": exposure_us,
         "AnalogueGain": load_gain(),
         "AeEnable":  False,
         "AwbEnable": False,
     })
     picam2.start()
+    picam2.band = band
+    picam2.fps = fps
+    picam2.exposure_s = min(exposure_us, frame_us) / 1e6   # the camera caps it at the frame time
+    picam2.canvas = np.zeros((HEIGHT, WIDTH, 3), np.uint8) if band else None
     return picam2
+
+
+def full_frame(cam, img):
+    """A camera frame as a 640x480 one (a band is put back at its place)."""
+    if not getattr(cam, "band", None):
+        return img
+    _, h, top = cam.band
+    cam.canvas[top:top + h] = img[:h]
+    return cam.canvas
 
 
 def load_undistort(filename=CALIB_FILE):
