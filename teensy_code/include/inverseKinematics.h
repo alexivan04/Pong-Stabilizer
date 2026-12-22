@@ -64,6 +64,24 @@ const float HEIGHT_MAX_DEG    = ARM_MAX_DEG;
 const float EDGE_GUARD_MM     = 85.0f;  // ball this far from the plate centre: guard on
 const float EDGE_RESUME_MM    = 40.0f;  // pattern resumes once it is back inside this
 
+// --- FALSE BALL: with no ball on, the Pi sometimes takes something else for one
+// (a reflection, something seen through the plate) and the PID leaned the plate
+// at it harder and harder. A real ball rolls when the plate leans on it; this
+// one doesn't. A "ball" at least FALSE_ERR_MM from the target that the PID leans
+// on with at least FALSE_LEAN_DEG (P and I), and that stays within FALSE_STILL_MM
+// for FALSE_HOLD_MS, is taken as false: the tilt eases to level and the Pi is
+// told (it then ignores that spot). It stops being false once it is lost for
+// FALSE_LOST_MS or moves FALSE_FREE_MM. (A real ball held still by a hand counts
+// as false too: level is the right answer then as well.)
+const float    FALSE_ERR_MM   = 10.0f;
+const float    FALSE_LEAN_DEG = 3.0f;
+const float    FALSE_STILL_MM = 8.0f;
+const uint32_t FALSE_HOLD_MS  = 600;
+const uint32_t FALSE_LOST_MS  = 300;
+const float    FALSE_FREE_MM  = 20.0f;
+const float    LEVEL_EASE_S   = 0.5f;    // the tilt eases to level (false ball, e-stop) and back this fast
+extern bool falseBall;                   // the ball now is a false one (computeMotorAngles)
+
 const float servo_gamma[4] = {5*PI/4.0f, 3*PI/4.0f, PI/4.0f, 7*PI/4.0f};
 extern volatile float motorAngles[4];
 

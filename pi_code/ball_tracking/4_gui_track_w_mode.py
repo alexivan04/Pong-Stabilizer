@@ -9,7 +9,7 @@ import os
 import sys
 from collections import deque
 
-from ball_detector import (FRAMERATE, full_frame, WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, REAL_BALL_DIAMETER_MM,
+from ball_detector import (BallState, FRAMERATE, full_frame, WIDTH, HEIGHT, PATTERN_SCALE, UNIT_SCALE, REAL_BALL_DIAMETER_MM,
                            GAIN_MIN, GAIN_MAX, create_tracker, load_gain, load_undistort, save_gain,
                            start_camera)
 from gui_window import GuiWindow
@@ -28,6 +28,8 @@ PACKET_TYPE_PATTERN_CHANGE = 4
 PACKET_TYPE_TARGET_POS     = 5
 PACKET_TYPE_BOUNCE_STATUS  = 6
 PACKET_TYPE_BOUNCE_HEIGHT  = 7
+PACKET_TYPE_ESTOP          = 8    # Pi -> Teensy: emergency stop on/off
+PACKET_TYPE_FALSE_BALL     = 9    # Teensy -> Pi: the "ball" didn't roll when the plate leaned on it
 PATTERN_BOUNCE             = 7
 # Teensy's plate-height range in deg above the low stop (HEIGHT_MIN/MAX_DEG in inverseKinematics.h)
 PLATE_HEIGHT_MIN_DEG, PLATE_HEIGHT_MAX_DEG = 17.0, 40.0
@@ -78,6 +80,16 @@ height_sent_t   = 0.0
 hop_times      = deque() # (time, hop count) of the last HOP_RATE_S, for the measured hop rate
 HOP_RATE_S     = 4.0
 
+# --- EMERGENCY STOP (Space, or the STOP button) ---
+# Detection stops (the Teensy is only told "no ball"), the Teensy eases the plate
+# level and holds it there (a bounce run ends first); Space again resumes. The
+# firmware before the e-stop packet only sees "no ball": it re-homes after 3 s,
+# which also ends level. Sent again every ESTOP_RESEND_S, in case it was lost.
+ESTOP_RESEND_S  = 0.25
+estop           = False
+estop_sent_t    = 0.0
+false_ball_t    = -1e9    # when the Teensy last called the ball a false one
+
 # --- OPTIONAL RUN LOG (TRACK_LOG=/path/dir): per-frame CSV + a frame every 2 s ---
 LOG_DIR = os.environ.get("TRACK_LOG")
 log_file, last_log_frame = None, 0.0
@@ -100,6 +112,14 @@ def send_pattern_to_teensy(pattern_idx):
     """Send a pattern change command from Pi to Teensy."""
     send_packet(PACKET_TYPE_PATTERN_CHANGE, struct.pack('<B', pattern_idx))
 
+def set_estop(on):
+    global estop, estop_sent_t
+    estop = on
+    estop_sent_t = time.monotonic()
+    for _ in range(1 if on else 3):
+        send_packet(PACKET_TYPE_ESTOP, struct.pack('<B', 1 if on else 0))
+    print("EMERGENCY STOP: plate held level, Space resumes" if on else "resumed")
+
 def sync_bounce_height():
     """Send the wanted bounce height until the Teensy reports it."""
     global height_sent_t
@@ -118,7 +138,7 @@ _rx_state = 0  # 0=waiting for START_BYTE, 1=reading packet
 
 def receive_packets():
     global current_pattern, current_pattern_text, pattern_start_time
-    global target_x, target_y, plate_height_deg, bounce_status, bounce_status_t
+    global target_x, target_y, plate_height_deg, bounce_status, bounce_status_t, false_ball_t
     global _rx_buf, _rx_state
 
     while ser.in_waiting > 0:
@@ -159,6 +179,12 @@ def receive_packets():
                         target_x, target_y = struct.unpack('<ff', bytes(payload))
                     elif p_type == PACKET_TYPE_TARGET_POS and p_size == 12:
                         target_x, target_y, plate_height_deg = struct.unpack('<fff', bytes(payload))
+                    elif p_type == PACKET_TYPE_FALSE_BALL and p_size == 8:
+                        fx, fy = struct.unpack('<ff', bytes(payload))
+                        if tracker.accepted is not None:
+                            print(f"false ball at {fx:.0f}, {fy:.0f} mm (it didn't roll): ignored")
+                        tracker.ignore_current()
+                        false_ball_t = time.monotonic()
                     elif p_type == PACKET_TYPE_BOUNCE_STATUS and p_size == 44:
                         v = struct.unpack('<BBHHHfffffffff', bytes(payload))
                         bounce_status = dict(zip(
@@ -225,6 +251,9 @@ try:
         receive_packets()
         if current_pattern == PATTERN_BOUNCE:
             sync_bounce_height()
+        if estop and time.monotonic() - estop_sent_t > ESTOP_RESEND_S:
+            estop_sent_t = time.monotonic()
+            send_packet(PACKET_TYPE_ESTOP, struct.pack('<B', 1))
 
         req       = picam2.capture_request()
         raw_frame = req.make_array("main")
@@ -233,7 +262,7 @@ try:
         frame_times.append(ts_frame)
         frame     = cv2.remap(full_frame(picam2, raw_frame), map1, map2, cv2.INTER_LINEAR)
 
-        ball = tracker.update(frame)
+        ball = BallState() if estop else tracker.update(frame)   # e-stop: no detection
         is_found = 1 if ball.found else 0
         X_real, Y_real, Z_depth = ball.x, ball.y, ball.z
         vx, vy, vz = ball.vx, ball.vy, ball.vz
@@ -277,6 +306,7 @@ try:
             "win": f"{picam2.band['w']}x{picam2.band['h']}" if picam2.band else None, "view": VIEW,
             "bs": bs_fresh, "bh": bounce_height, "hz": hz and f1(hz),
             "rate": hop_rate() if bs_fresh else None,
+            "estop": estop, "false_ago": f1(tnow - false_ball_t) if tnow - false_ball_t < 10 else None,
         })
         window.show(frame)
         if log_file is not None:
@@ -295,6 +325,10 @@ try:
         key = window.poll(set_bounce_height)
         if key == 27:
             break
+        elif key == ord(' '):
+            set_estop(not estop)
+        elif estop and key in tuple(map(ord, "123456")):
+            print("emergency stop is on: Space resumes first")
         elif key in (ord('+'), ord('='), ord('-')):
             # brighter / darker image for the room's light; kept for the next start
             camera_gain = min(GAIN_MAX, max(GAIN_MIN, camera_gain + (-1.0 if key == ord('-') else 1.0)))
@@ -355,6 +389,8 @@ finally:
     if 'ser' in locals() and ser.is_open:
         # tell the Teensy the ball is gone, or it keeps acting on the last position
         # (the I term then winds the plate up to its tilt limit)
+        if estop:
+            send_packet(PACKET_TYPE_ESTOP, struct.pack('<B', 0))   # the next start begins unstopped
         for _ in range(3):
             send_packet(PACKET_TYPE_BALL_DATA, struct.pack('<Bffffff', 0, 0, 0, 0, 0, 0, 0))
         ser.flush()

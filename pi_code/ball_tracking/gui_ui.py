@@ -290,7 +290,7 @@ class Dashboard(QtWidgets.QWidget):
         st = self.st
         bounce = st.get("pat") == BOUNCE
         return (self.width(), self.height(), st.get("pat"), st.get("cycle"), st.get("pat_name"), self.hover,
-                st.get("win"), st.get("plate_deg") is None, bounce and st.get("bs") is None,
+                st.get("win"), st.get("plate_deg") is None, bounce and st.get("bs") is None, st.get("estop"),
                 bounce and self.hmax())
 
     # ---- the page ----
@@ -340,6 +340,7 @@ class Dashboard(QtWidgets.QWidget):
 
         self.draw_top_bar(p, M)
         self.draw_camera(p, cam)
+        self.draw_alerts(p, cam)
         y = side.y()
         y = self.draw_patterns(p, QRectF(side.x(), y, SIDE, 128)) + G
         if bounce:
@@ -375,7 +376,7 @@ class Dashboard(QtWidgets.QWidget):
             if st.get("plate_deg") is not None:
                 self.draw_plate_card(p, QRectF(side.x(), y + ball_h + G, SIDE, plate_h))
 
-        hints = ("1–6  pattern     [ ]  bounce height     + −  camera gain     M  mask     D  snapshot"
+        hints = ("Space  emergency stop     1–6  pattern     [ ]  bounce height     + −  camera gain     M  mask     D  snapshot"
                  "     F  full screen     Esc  quit")
         self.text(p, M + 2, self.LH - 9, hints, 11.5, INK3, still=True)
 
@@ -387,7 +388,8 @@ class Dashboard(QtWidgets.QWidget):
         name = st.get("pat_name", "").title()
         if st.get("cycle"):
             name = "Cycle · " + name
-        self.text(p, M + w + 18, y, name, 21, INK2, still=True)
+        w += 18 + self.text(p, M + w + 18, y, name, 21, INK2, still=True)
+        self.draw_stop_button(p, QRectF(M + w + 24, 10, 152, 32))
         x = self.LW - M
         gain = st.get("gain")
         if gain is not None:
@@ -402,11 +404,59 @@ class Dashboard(QtWidgets.QWidget):
             ok = fps > 0.9 * (cam_fps or fps)
             label = f"{fps:.0f} fps" + (f"  of {cam_fps:.0f}" if cam_fps and not ok else "")
             x -= self.pill(p, x, 13, label, GOOD if ok else SERIOUS, align_right=True) + 8
-        if st.get("found"):
+        if st.get("estop"):
+            lab, col = "STOPPED", CRIT
+        elif st.get("found"):
             lab, col = ("PREDICTED", WARN) if st.get("coast") else ("TRACKING", GOOD)
         else:
             lab, col = "NO BALL", CRIT
         self.pill(p, x, 13, lab, col, filled=True, align_right=True)
+
+    # ---- emergency stop ----
+    def draw_stop_button(self, p, b):
+        """STOP (Space): detection off, the plate held level; RESUME while stopped. Static."""
+        if not self.still:
+            return
+        on = bool(self.st.get("estop"))
+        hov = self.hover == ("k", " ")
+        col = GOOD if on else CRIT
+        p.setPen(QtGui.QPen(C(col), 1.4))
+        p.setBrush(C(col, (0.30 if hov else 0.18) if on else (1.0 if hov else 0.85)))
+        p.drawRoundedRect(b, 9, 9)
+        c = QPointF(b.x() + 20, b.center().y())
+        p.setPen(Qt.NoPen)
+        p.setBrush(C(INK))
+        if on:     # a play triangle
+            p.drawPolygon(QtGui.QPolygonF([c + QPointF(-5, -6.5), c + QPointF(7, 0), c + QPointF(-5, 6.5)]))
+        else:      # a stop square
+            p.drawRoundedRect(QRectF(c.x() - 6, c.y() - 6, 12, 12), 2, 2)
+        self.text(p, b.x() + 36, b.center().y() + 5, "RESUME" if on else "STOP", 14, INK, QtGui.QFont.Bold,
+                  spacing=0.8, still=True)
+        self.text(p, b.right() - 10, b.center().y() + 4.5, "Space", 10.5, INK if not on else INK2,
+                  align=Qt.AlignRight, still=True)
+        self.hits.append((b, ("k", " ")))
+
+    def draw_alerts(self, p, r):
+        """Live, over the camera: the e-stop banner, and a false ball the Teensy refused."""
+        if self.still:
+            return
+        st = self.st
+        ago = st.get("false_ago")
+        if ago is not None and ago < 5 and not st.get("estop"):
+            self.pill(p, r.x() + 14, r.y() + 14, "Ignored a false ball: it didn't roll when the plate leaned",
+                      WARN, filled=True)
+        if not st.get("estop"):
+            return
+        b = QRectF(r.center().x() - 230, r.center().y() - 52, 460, 104)
+        p.setPen(QtGui.QPen(C(CRIT, 0.8), 1.4))
+        p.setBrush(C("#140707", 0.92))
+        p.drawRoundedRect(b, 14, 14)
+        p.setPen(Qt.NoPen)
+        p.setBrush(C(CRIT))
+        p.drawRoundedRect(QRectF(b.x() + 24, b.y() + 26, 22, 22), 4, 4)
+        self.text(p, b.x() + 60, b.y() + 45, "EMERGENCY STOP", 22, INK, QtGui.QFont.Bold, spacing=1.0)
+        self.text(p, b.x() + 24, b.y() + 76, "Detection is off and the plate is held level.", 13.5, INK2)
+        self.text(p, b.x() + 24, b.y() + 94, "Space or RESUME carries on.", 13.5, INK2)
 
     # ---- camera ----
     def draw_camera(self, p, r):

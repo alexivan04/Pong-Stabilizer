@@ -335,7 +335,7 @@ void updatePlateHeight(float &heightDeg, float dt) {
         heightDeg = min(heightDeg + HEIGHT_RATE_DEG_S * dt, HEIGHT_MIN_DEG);
         return;
     }
-    if (!ballData.is_found || ballData.z < 60.0f || ballData.z > 400.0f) return;
+    if (!ballData.is_found || falseBall || estopActive || ballData.z < 60.0f || ballData.z > 400.0f) return;
     // Z stays within ~4 mm of its centre value out to 80 mm from the centre (measured
     // at two plate heights) and only reads high near the edge, so skip it out there
     if (sqrt(sq(ballData.x) + sq(ballData.y)) > 75.0f) return;
@@ -406,9 +406,10 @@ void runPongLoop() {
             float targetY = 0.0f;
             getTrajectoryTarget(targetX, targetY);
 
-            if (ballData.is_found) {
+            if (ballData.is_found || estopActive) {
+                // (e-stopped: the plate holds level where it is, no re-homing)
                 lastSeen = millis();
-                homed = false;
+                homed = homed && !ballData.is_found;
             } else if (!homed && millis() - lastSeen >= REHOME_LOST_MS) {
                 rehomeArms(heightDeg);
                 heightDeg = ARM_MIN_DEG;   // rises again like at start-up

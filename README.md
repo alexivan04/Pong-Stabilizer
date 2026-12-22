@@ -223,6 +223,7 @@ tracker is started.
 
    | Key | Action |
    |---|---|
+   | `Space` | **emergency stop** (or the red STOP button): detection stops, the plate eases level within 0.5 s and holds its height; a BOUNCE run ends first (it lowers, then holds level). Pattern keys are ignored while stopped; `Space` (RESUME) carries on balancing. With firmware older than the e-stop packet the Teensy only sees "no ball" and re-homes after 3 s, which also ends level |
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
    | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. Every 30 min a session restarts (the bounce stops, the plate lowers, centres the ball and relaunches; "last stop: 30 min restart"): the firmware's session clock is a float in seconds and gets too coarse for its 1 ms steps after that (`SESSION_MAX_S` in `bounce.cpp`). At 40 mm that is ~9800 hops, at 70 mm ~7500. Any other key hands back to balancing |
@@ -433,6 +434,7 @@ from a tap ~3.8 s, one ball loss.
 | Plate tilts away after stopping | Old script version without the "ball lost" exit; restart, or send a ball-lost packet |
 | Nothing moves after flashing | Expected: the firmware waits for START from a tracker |
 | Pi disappears from the network | Usually switched off / rebooted; `/tmp` is then empty |
+| Plate leans at nothing with no ball on | Something else was taken for the ball. The firmware now calls a "ball" false when it stays still for 0.6 s while the PID leans the plate on it (a real ball rolls), levels the plate and tells the Pi, which ignores that spot ("Ignored a false ball" over the camera). Thresholds: `FALSE_*` in `inverseKinematics.h`, `IGNORE_S` in `ball_detector.py`. Press `Space` to stop at once |
 | Ball not detected | Press `m` to see the mask; check the plate circle in the GUI matches the plate; try `DETECTOR_MODE = "sliders"` |
 | Flash hangs at "Waiting for Teensy device" | GPIO pulse not working; kill the loader and flash with `teensy_loader_cli -s` |
 | Cursor invisible on the Pi | Don't run `unclutter -idle 0` on Wayland |

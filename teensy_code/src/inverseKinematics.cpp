@@ -31,6 +31,7 @@ float smoothedTargetDerivX = 0, smoothedTargetDerivY = 0;
 // ball's position looked like a fast move to the D term and tilted the plate
 // several degrees (the "D kick on re-acquisition").
 bool wasFound = false;
+bool falseBall = false;
 
 void resetPID() {
     errX_int = 0;
@@ -140,8 +141,40 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
         if (now - lostSince >= I_LOST_MS) bleedUntil = now + I_BLEED_MS;
         lostSince = 0;
     }
+    // --- FALSE BALL: see FALSE_* in inverseKinematics.h ---
+    static uint32_t stillSince = 0, falseLostSince = 0, falseSent = 0;
+    static float stillX = 0, stillY = 0, falseX = 0, falseY = 0;
+    if (found) {
+        falseLostSince = 0;
+        if (falseBall) {
+            if (sqrtf(sq(rawX - falseX) + sq(rawY - falseY)) > FALSE_FREE_MM) falseBall = false;
+        } else {
+            float leanX = pidValues.P * errorX + pidValues.I * errX_int;
+            float leanY = pidValues.P * errorY + pidValues.I * errY_int;
+            bool leaning = sqrtf(sq(errorX) + sq(errorY)) >= FALSE_ERR_MM &&
+                           sqrtf(sq(leanX) + sq(leanY)) >= FALSE_LEAN_DEG;
+            if (!leaning) stillSince = 0;
+            else if (stillSince == 0 || sqrtf(sq(rawX - stillX) + sq(rawY - stillY)) > FALSE_STILL_MM) {
+                stillSince = now ? now : 1; stillX = rawX; stillY = rawY;
+            } else if (now - stillSince >= FALSE_HOLD_MS) {
+                falseBall = true; falseX = rawX; falseY = rawY; falseSent = 0; stillSince = 0;
+                Serial.printf("false ball at %.0f, %.0f mm: it didn't roll\n", rawX, rawY);
+            }
+        }
+    } else if (falseBall) {
+        if (falseLostSince == 0) falseLostSince = now ? now : 1;
+        if (now - falseLostSince >= FALSE_LOST_MS) falseBall = false;
+    } else stillSince = 0;
+    if (falseBall && (falseSent == 0 || now - falseSent >= 500)) {   // again, in case the Pi missed it
+        falseSent = now ? now : 1;
+        sendFalseBall(falseX, falseY);
+    }
+    // level: the integral goes (the tilt it held is the one being undone)
+    bool level = falseBall || estopActive;
+    if (level) { errX_int = 0; errY_int = 0; }
+
     const float intLimit = 50.0f * UNIT_SCALE;
-    if (ballData.is_found) {
+    if (ballData.is_found && !level) {
         errX_int += errorX * dt;
         errY_int += errorY * dt;
         if ((int32_t)(bleedUntil - now) > 0) {
@@ -180,6 +213,12 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
     // Constrain the maximum tilt to 15 degrees to prevent mechanical crashes
     pitch_deg = constrain(pitch_deg, -12.0f, 15.0f) * 1.0f;
     roll_deg = constrain(roll_deg, -12.0f, 15.0f) * -1.0f;
+
+    // eased to level (and back) while the ball is false or the e-stop is on
+    static float drive = 1.0f;
+    drive = constrain(drive + (level ? -dt : dt) / LEVEL_EASE_S, 0.0f, 1.0f);
+    pitch_deg *= drive;
+    roll_deg  *= drive;
 
     // --- LINEAR DEGREE MIXING ---
     // Tilt only, relative to the current plate height; main.cpp adds the

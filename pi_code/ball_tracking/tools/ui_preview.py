@@ -3,7 +3,7 @@
 
     QT_QPA_PLATFORM=offscreen python3 tools/ui_preview.py frame.png out_dir [W H]
 
-Writes out_dir/normal.png and out_dir/bounce.png. Without QT_QPA_PLATFORM it
+Writes out_dir/normal.png, bounce.png, estop.png and false_ball.png. Without QT_QPA_PLATFORM it
 opens the window instead, running the bounce demo live.
 """
 import math
@@ -68,6 +68,12 @@ def main():
                 d.feed(st)
             d.grab().save(os.path.join(out_dir, f"{name}.png"))
             d.grab()
+            print(name, f"paint {d.paint_s * 1000:.1f} ms")
+        # the emergency stop, and a false ball the Teensy refused
+        for name, extra in (("estop", dict(estop=True, found=0)), ("false_ball", dict(false_ago=1.0))):
+            for st in states(3, 2.0):
+                d.feed(dict(st, **extra))
+            d.grab().save(os.path.join(out_dir, f"{name}.png"))
             print(name, f"paint {d.paint_s * 1000:.1f} ms")
         return
     sts = states(gui_ui.BOUNCE, 60.0)

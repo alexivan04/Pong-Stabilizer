@@ -11,6 +11,7 @@ static byte rxBuffer[32];
 float ballExtra[3];
 volatile uint32_t ballPackets = 0;
 volatile float bounceHeight = 40.0f;
+volatile bool estopActive = false;
 static uint8_t payloadSize = 0;
 
 static void processPacket() {
@@ -18,6 +19,7 @@ static void processPacket() {
 
     if (packetType == PACKET_TYPE_BALL_DATA) {
         memcpy(&ballData, &rxBuffer[2], sizeof(BallData));
+        if (estopActive) ballData.is_found = 0;
         // the packet's three trailing floats: the frame's age, the height's
         // standard deviation and the ball's height from the camera (bounce.cpp)
         if (rxBuffer[1] >= sizeof(BallData) + sizeof(ballExtra))
@@ -31,6 +33,15 @@ static void processPacket() {
         float h;
         memcpy(&h, &rxBuffer[2], sizeof(h));
         if (h > 0.0f && h < 1000.0f) bounceHeight = h;   // (also false for NaN)
+    }
+    if (packetType == PACKET_TYPE_ESTOP && rxBuffer[1] >= 1) {
+        bool on = rxBuffer[2] != 0;
+        if (on && !estopActive) {
+            ballData.is_found = 0;
+            pendingPattern     = 0;   // CENTER: a bounce run ends (bounce.cpp), then the plate holds level
+            pendingPatternFlag = true;
+        }
+        estopActive = on;
     }
     if (packetType == PACKET_TYPE_START) {
         isStarted = true;
@@ -141,6 +152,20 @@ void sendBounceStatus(const uint8_t *payload, uint8_t size) {
     Serial1.write(PACKET_TYPE_BOUNCE_STATUS);
     Serial1.write(size);
     Serial1.write(payload, size);
+    Serial1.write(checksum);
+    Serial1.write(END_BYTE);
+}
+
+void sendFalseBall(float x, float y) {
+    uint8_t payload[8];
+    memcpy(payload, &x, 4);
+    memcpy(payload + 4, &y, 4);
+    byte checksum = PACKET_TYPE_FALSE_BALL ^ sizeof payload;
+    for (unsigned i = 0; i < sizeof payload; i++) checksum ^= payload[i];
+    Serial1.write(START_BYTE);
+    Serial1.write(PACKET_TYPE_FALSE_BALL);
+    Serial1.write((uint8_t)sizeof payload);
+    Serial1.write(payload, sizeof payload);
     Serial1.write(checksum);
     Serial1.write(END_BYTE);
 }

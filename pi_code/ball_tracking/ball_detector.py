@@ -66,6 +66,11 @@ JUMP_SLACK_MM       = 15.0    # allowed on top of that (noise, one frame of dela
 CONFIRM_FRAMES      = 5       # ~80 ms at 60 fps
 LOST_S              = 0.3
 
+# The Teensy calls a "ball" false when it doesn't roll while the plate leans on
+# it (inverseKinematics.h FALSE_*); the tracker then ignores that spot while
+# something is still seen there, and for IGNORE_S after.
+IGNORE_S            = 2.0
+
 LEGACY_HSV_FILE = "hsv_values.txt"
 CALIB_FILE      = "cam_calib_fisheye.npz"
 
@@ -331,6 +336,7 @@ class SliderTracker:
         self.z_hist = deque(maxlen=Z_MEDIAN_XY)
         self.accepted = None   # (u, v, r, time) of the last detection that was believed
         self.pending = []      # unconfirmed detections at a new place
+        self.ignored = None    # [u, v, r, last seen] of a false ball (see IGNORE_S)
 
     @property
     def mask(self):
@@ -345,6 +351,30 @@ class SliderTracker:
     def _on_plate(self, u, v):
         return math.hypot(u - self.roi[0], v - self.roi[1]) <= self.roi[2]
 
+    def ignore_current(self):
+        """The ball being tracked is a false one (the Teensy says so): drop it,
+        and ignore that spot from now on (see IGNORE_S)."""
+        if self.accepted is None:
+            return
+        u, v, r, _ = self.accepted
+        self.ignored = [u, v, r, time.monotonic()]
+        self.accepted, self.pending = None, []
+        if hasattr(self, "last"):
+            self.last = None
+
+    def _is_ignored(self, u, v, r):
+        ig = self.ignored
+        if ig is None:
+            return False
+        now = time.monotonic()
+        if now - ig[3] > IGNORE_S:
+            self.ignored = None
+            return False
+        if math.hypot(u - ig[0], v - ig[1]) <= max(6.0, 0.7 * ig[2]) and 0.6 * ig[2] <= r <= 1.6 * ig[2]:
+            ig[3] = now
+            return True
+        return False
+
     def update(self, frame, now=None):
         return self._state(self._detect(frame), now)
 
@@ -358,7 +388,7 @@ class SliderTracker:
         self._mask = mask
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         circles = [cv2.minEnclosingCircle(c) + (cv2.contourArea(c),) for c in contours]
-        circles = [c for c in circles if self._on_plate(*c[0])]
+        circles = [c for c in circles if self._on_plate(*c[0]) and not self._is_ignored(*c[0], c[1])]
         if not circles:
             return None
         ((x, y), radius, _) = max(circles, key=lambda c: c[2])
@@ -366,6 +396,8 @@ class SliderTracker:
 
     def _gate(self, det, now):
         """det if it is plausible, else None (see MAX_BALL_SPEED_MM_S)."""
+        if det is not None and self._is_ignored(*det):
+            det = None
         if det is None:
             self.pending = []
             return None
@@ -551,6 +583,8 @@ class AutoTracker(SliderTracker):
 
         # the best one that is also vividly coloured inside
         for _, (t, _, u, v, r, _) in sorted(candidates, key=lambda c: c[0]):
+            if self._is_ignored(u + x0, v + y0, r):
+                continue
             inner = np.zeros(s.shape, np.uint8)
             cv2.circle(inner, (int(u), int(v)), max(2, int(0.7 * r)), 255, -1)
             if np.percentile(s[inner > 0], 90) >= MIN_PEAK_SAT:
