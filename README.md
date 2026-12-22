@@ -126,11 +126,12 @@ Pong-Stabilizer/
 │   │   └── calibration_images/   the captured checkerboard images
 │   └── ball_tracking/
 │       ├── ball_detector.py      shared detection + tracking module (start here)
-│       ├── 4_gui_track_w_mode.py main tracker: GUI, pattern keys, minimap, logging
+│       ├── 4_gui_track_w_mode.py main tracker: tracking, Teensy link, keys, logging
 │       ├── 4_gui_track_pid.py    tracker with live PID sliders
 │       ├── 4_headless_track.py   tracker without GUI
 │       ├── 5_test_runner.py      automated test protocol (separate from the trackers)
 │       ├── gui_window.py         the tracker's window, in its own process (any size without slowing the tracking)
+│       ├── gui_ui.py             the dashboard that window draws (Qt): camera, top view, charts, bounce panels
 │       ├── bounce_run.py         recorded BOUNCE run without the GUI (frames + Teensy log)
 │       ├── 1_tune_color.py       HSV slider tuner (only for DETECTOR_MODE = "sliders")
 │       ├── hsv_values.txt        HSV window for slider mode
@@ -211,14 +212,20 @@ tracker is started.
    It sends START. The arms lift off the stop (1 s) and balancing begins.
 3. **Put the ball on right away.** The plate rises to ~195 mm from the camera while
    it balances (~25 s).
-4. Keys in the tracking window:
+4. The window is a dashboard: the camera picture with the ball's ring, trail and
+   heading; the pattern buttons (click them or use the keys); a top view of the
+   ball against the target and a chart of both over the last 8 s; the ball and
+   the plate's height. In BOUNCE it shows the state, the hops of this launch and
+   the last ones, whether the ball is locked to the plate's rhythm, the height
+   slider, the ball's height over the last 4 s and the steering tilt.
+   (`tools/ui_preview.py` draws it from made-up data, without the rig.) Keys:
 
    | Key | Action |
    |---|---|
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
-   | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. The panel shows the state, hops, apex, tilt and the ball's height. Any other key hands back to balancing |
-   | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the panel's slider). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "hops/s" equal to the plate's means the ball follows |
+   | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest.  Any other key hands back to balancing |
+   | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the slider, or click − +). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "locked to the plate" (its hops/s equal to the plate's) means it really flies that high; the camera's own estimate reads high in dim light |
    | `+` `-` | camera gain up / down (for the room's light; saved in `camera_gain.txt` and used at the next start; default 2) |
    | `f` | full screen on / off (the window can also be resized freely; both are remembered) |
    | `m` | show / hide the detection mask |
