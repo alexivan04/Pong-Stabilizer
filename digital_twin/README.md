@@ -33,16 +33,24 @@ In the viewer, double-click the ball and ctrl + right-drag to push it.
 
     python mirror.py                       # the twin follows the running rig (Pi at 192.168.0.136)
 
-On the Pi, next to the tracker: `python3 tools/mirror_relay.py` (in
-`pi_code/ball_tracking`; it also appends the Teensy's USB log to `~/teensy_usb.log`).
+On the Pi, `tools/mirror_relay.py` (in `pi_code/ball_tracking`) starts at boot
+(`~/.config/autostart/mirror_relay.desktop`, log `~/mirror_relay.log`); it also
+appends the Teensy's USB log to `~/teensy_usb.log`. Stop it before flashing:
+`pkill -f "^/usr/bin/python3 tools/mirror_relay.py"`. The Pi's Wi-Fi power saving
+is off (`nmcli ... 802-11-wireless.powersave 2`): with it on, ~40 % of the frames
+and step samples were lost in bursts of up to 1.7 s, and the bounces fell apart.
 The firmware streams the four arms' step pulses on USB every 5 ms; they drive the
 twin's motor model, so its arms and plate move as the real ones are commanded (exact
 while no steps are lost: the rig is open loop). The blue ball is where the camera sees
 it on the plate. In BOUNCE its height is drawn as gravity arcs from one impact to the
-next instead of the camera's noisy per-frame height (the faint ball): the impacts are
-found from the dips in the camera's height, refined by fitting each flight with the
-same curvature, and a missed one is filled in from the hop period; each arc starts
-and ends on the twin's plate. The scene runs 0.3 s behind the rig (`--delay`), so the
+next, not the camera's per-frame height, which scatters about ±30 mm and reads high.
+While the ball is locked to the plate's rhythm (hop rate within 12 % of the
+plate's), it lands once per plate cycle. The impacts are then the twin's plate
+cycles, at the ball's phase from a fit over the last 3 s of frames, so every arc is
+one period long and as high as gravity makes it. Otherwise the impacts come from the
+dips in the camera's height, and a faint ball shows the camera alone. Each arc starts
+and ends on the twin's plate. Tests and figures: `docs/report/twin_mirror/NOTES.md`.
+The scene runs 0.3 s behind the rig (`--delay`), so the
 next impact is already seen when an arc is drawn.
 Without the stream (older firmware) the plate stays level and only the ball moves.
 

@@ -13,7 +13,8 @@ Runs next to the tracker, touching neither it nor the Teensy's UART:
 
     python3 tools/mirror_relay.py [--usb /dev/ttyACM0] [--log ~/teensy_usb.log]
 
-Stop it before flashing the Teensy (it holds the USB port open).
+Starts at boot (~/.config/autostart/mirror_relay.desktop). Stop it before flashing
+the Teensy (it holds the USB port open): pkill -f "^/usr/bin/python3 tools/mirror_relay.py"
 """
 import argparse
 import os

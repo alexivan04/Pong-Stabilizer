@@ -163,6 +163,7 @@ class Mirror:
         self.ghost_cam = self.m.body("ball_cam").mocapid[0]
         self.plate_hist = deque()
         self.impacts = []
+        self.locked = False              # the impacts come from the plate's cycle (locked_impacts)
         self.exp_half = tw.p["exposure_ms"] / 2000.0
         self.park_ball()
         self.sim_off = None              # Pi time = d.time + sim_off
@@ -292,6 +293,7 @@ class Mirror:
         timing is not), and an impact is where two neighbouring flights' parabolas
         meet: ~10 frames an impact instead of one. A missed dip (a gap of about two
         periods) is filled in, and a dip far too early is dropped."""
+        self.locked = False
         pts = [(ts - self.exp_half, st["hz"]) for ts, st in self.feed.states
                if st.get("found") and st.get("pat") == BOUNCE and st.get("hz") is not None]
         if len(pts) < 7:
@@ -309,6 +311,10 @@ class Mirror:
             coarse.append(t[i])
         if len(coarse) < 3:
             return coarse
+        locked = self.locked_impacts(t, h)
+        self.locked = locked is not None
+        if locked is not None:
+            return locked
         per = float(np.median(np.diff(coarse)))
         fixed = [coarse[0]]
         for c in coarse[1:]:
@@ -343,6 +349,57 @@ class Mirror:
             if abs(tx - fixed[k]) < 0.03:
                 out[k] = tx
         return out
+
+    LOCK_TOL = 0.12      # hop rate within this of the plate's: one hop per plate cycle
+
+    def locked_impacts(self, t, h):
+        """Impact times while the ball is locked to the plate's rhythm, else None.
+
+        Locked, the ball lands once per plate cycle at a fixed phase of it. The
+        plate's motion is known exactly (the twin's plate, driven by the real step
+        pulses), so the impacts are the plate's cycles at the ball's phase. That
+        phase comes from all the camera's frames of the last 3 s (~180): their
+        height's first harmonic at the plate's frequency peaks at the apex, and the
+        impact is half a cycle from it. (The circular mean of the dips alone often
+        failed: noise makes extra dips.) Each flight is then exactly one
+        period, and its height comes from gravity, not from the camera's height
+        (which is noisy, +-30 mm a frame, and reads high in dim light)."""
+        st = self.feed.states[-1][1] if self.feed.states else {}
+        rate = st.get("rate")
+        if not rate or not rate[1] or abs(rate[0] - rate[1]) > self.LOCK_TOL * rate[1]:
+            return None
+        hp = np.array(self.plate_hist)
+        if len(hp) < 30 or hp[-1, 0] - hp[0, 0] < 1.0:
+            return None
+        recent = hp[:, 0] > hp[-1, 0] - 2.0
+        tp, zp = hp[recent, 0], hp[recent, 3]
+        w0 = 2 * np.pi * rate[1]
+        # the plate's frequency (it glides when the height changes) and phase: a sine fit
+        best = None
+        for w in w0 * np.linspace(0.96, 1.04, 33):
+            A = np.c_[np.ones_like(tp), np.sin(w * tp), np.cos(w * tp)]
+            coef, res, *_ = np.linalg.lstsq(A, zp, rcond=None)
+            r = float(np.sum((A @ coef - zp) ** 2))
+            if best is None or r < best[0]:
+                best = (r, w, coef)
+        _, w, (_, b, c) = best
+        if math.hypot(b, c) < 0.0005:             # under 0.5 mm: the plate isn't vibrating
+            return None
+        theta = math.atan2(c, b)                   # plate z ~ sin(w t + theta)
+        t_last = t[-1]
+        sel = t > t_last - 3.0
+        if sel.sum() < 60:
+            return None
+        ph = w * t[sel] + theta
+        A = np.c_[np.ones(sel.sum()), np.sin(ph), np.cos(ph)]
+        (_, hb, hc), *_ = np.linalg.lstsq(A, h[sel], rcond=None)
+        if math.hypot(hb, hc) < 6.0:   # mm; a 40 mm hop's first harmonic is ~16 mm: no rhythm, no lock
+            return None
+        psi = math.atan2(hb, hc) + np.pi           # the apex at atan2(b, c), the impact half a cycle on
+        per = 2 * np.pi / w
+        k0 = math.floor((w * (t_last - 4.0) + theta - psi) / (2 * np.pi))
+        k1 = math.ceil((w * (t_last + 1.0) + theta - psi) / (2 * np.pi))
+        return [(psi - theta + 2 * np.pi * k) / w for k in range(k0, k1 + 1)] if per > 0 else None
 
     def ball_z(self, t, xy):
         """In flight: the parabola between the impacts around t; else on the plate."""
@@ -388,7 +445,8 @@ class Mirror:
         if st.get("pat") == BOUNCE and bs and self.feed.arms:
             # the Teensy's plate height (mm above H0) against the twin's
             self.check.append((bs["plate_mm"], (d.site("plate_centre").xpos[2] - self.z_h0) * 1000))
-        d.mocap_pos[self.ghost_cam] = [xy[0], xy[1], z_cam]
+        # (hidden while locked: its +-30 mm a frame only looks like jitter next to the arcs)
+        d.mocap_pos[self.ghost_cam] = [xy[0], xy[1], z_cam] if not self.locked else [0.5, 0.5, -1]
         d.mocap_pos[self.ghost] = [xy[0], xy[1], self.ball_z(t, xy) if st.get("pat") == BOUNCE else z_plate]
         self.st = st
         self.compare(t)
@@ -421,6 +479,9 @@ class Mirror:
             bs = st["bs"]
             pat += f" {names[bs['state']] if bs['state'] < 6 else '?'}  hops {bs['hops']}"
         ball = "-" if st is None else ("seen" if st.get("found") else "not seen")
+        if st and st.get("pat") == BOUNCE:
+            ball += ("; arcs locked to the plate's cycle" if self.locked
+                     else "; arcs from the camera's dips (faint: the camera alone)")
         steps = f"{f.n_arms} (" + ("live" if f.arms else "none: firmware without the stream?") + ")"
         right = [pat, ball, steps, f"{f.n_states}", f"{self.delay * 1000:.0f} ms, lag {self.lag * 1000:.0f} ms"]
         if len(self.check) > 100:
