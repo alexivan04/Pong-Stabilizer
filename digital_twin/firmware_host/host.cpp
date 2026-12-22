@@ -49,6 +49,8 @@ struct RxByte { uint64_t t_ns; uint8_t b; };
 std::deque<RxByte> rx;     // Pi -> Teensy (Serial1), with arrival times
 std::vector<uint8_t> tx;   // Teensy -> Pi (Serial1)
 long usb_messages = 0;
+std::vector<uint8_t> usb;  // Teensy -> USB (Serial), kept only with fw_usb_capture(1)
+bool usb_capture = false;
 bool verbose = false;
 
 // never destroyed: the firmware thread still waits on them when the process exits
@@ -146,7 +148,13 @@ int HardwareSerialHost::read() {
     rx.pop_front();
     return b;
 }
-size_t HardwareSerialHost::write(uint8_t b) { if (id_ == 1) tx.push_back(b); return 1; }
+size_t HardwareSerialHost::write(uint8_t b) {
+    if (id_ == 1) tx.push_back(b);
+    else if (usb_capture) usb.push_back(b);
+    return 1;
+}
+// USB with nobody reading fills up and has no room, as on the Teensy
+int HardwareSerialHost::availableForWrite() { return id_ == 1 || usb_capture ? 4096 : 0; }
 void HardwareSerialHost::print(const char *s) { usb_messages++; if (verbose) fprintf(stderr, "[fw] %s", s); }
 void HardwareSerialHost::println(const char *s) { usb_messages++; if (verbose) fprintf(stderr, "[fw] %s\n", s); }
 HardwareSerialHost Serial(0);
@@ -186,6 +194,13 @@ long long fw_dir_errors(int idx) { return steppers[idx].dir_errors; }
 void fw_set_dir_setup_ns(uint64_t ns) { dir_setup_ns = ns; }
 void fw_steps_all(long long *out, int n) { for (int i = 0; i < n; i++) out[i] = steppers[i].steps; }
 long fw_usb_messages() { return usb_messages; }
+void fw_usb_capture(int on) { usb_capture = on != 0; }
+int fw_usb_pop(uint8_t *out, int max) {
+    int n = (int)usb.size() < max ? (int)usb.size() : max;
+    memcpy(out, usb.data(), n);
+    usb.erase(usb.begin(), usb.begin() + n);
+    return n;
+}
 // queue bytes for Serial1, the first arriving at t_ns, then one every byte_ns
 void fw_uart_push(const uint8_t *buf, int n, uint64_t t_ns, uint32_t byte_ns) {
     uint64_t t = t_ns;

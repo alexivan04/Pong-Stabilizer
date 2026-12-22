@@ -51,6 +51,7 @@ public:
     int read();
     size_t write(uint8_t b);
     size_t write(const uint8_t *buf, size_t n) { for (size_t i = 0; i < n; i++) write(buf[i]); return n; }
+    int availableForWrite();
     void print(const char *s);
     void println(const char *s);
     template <class... A> void printf(const char *f, A... a) {

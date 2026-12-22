@@ -32,6 +32,7 @@ SLOTS = 3                        # the writer never touches the slot being read
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "window_state.json")
 NO_KEY = 255
 STATS = bool(os.environ.get("GUI_STATS"))   # paint times on stderr
+RELAY = ("127.0.0.1", 5005)      # tools/mirror_relay.py, if it runs
 MAX_LINE = 4000                  # under PIPE_BUF: a line is written whole or not at all
 
 
@@ -217,12 +218,19 @@ def _main_qt(sh, title, send, cfg):
     inp = _Input()
     seen = [0]
     free_at = [0.0]
+    import socket
+    relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)   # a copy for tools/mirror_relay.py
+    relay.setblocking(False)
     stats, stats_t = [], [time.monotonic()]
 
     def tick():
         nonlocal ww, wh
         for line in inp.lines():
             if line.startswith(b"s "):
+                try:
+                    relay.sendto(line, RELAY)
+                except OSError:
+                    pass                      # no relay running
                 try:
                     dash.feed(json.loads(line[2:]))
                 except ValueError:

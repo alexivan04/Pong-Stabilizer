@@ -33,6 +33,7 @@ void stepperWrapper::tick() {
         }
         _accumulator -= 50000.0f;
         _internalSteps += fwd ? 1 : -1;
+        _pulses += fwd ? 1 : -1;
         digitalWriteFast(_step, HIGH);
         _stepPulseActive = true;
     }
@@ -51,6 +52,7 @@ long long stepperWrapper::getActualPosition() {
 void stepperWrapper::rawPulse(bool positive) {
     digitalWriteFast(_dir, positive ? HIGH : LOW);
     _dirForward = positive;   // tick() relies on knowing the pin's level
+    _pulses += positive ? 1 : -1;
     delayMicroseconds(100);   // DIR settled before the STEP edge (see DIR_LEAD_TICKS)
     digitalWriteFast(_step, HIGH);
     delayMicroseconds(5);

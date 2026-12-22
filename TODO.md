@@ -25,6 +25,17 @@ Ordered from most urgent and needed to least urgent and hardest.
 - **Pi screen.** Official 7" touch display on the Pi 5's second MIPI port; GUI needs bigger buttons.
   Check the 5V step-down budget (Pi 5 A recommended, display ~0.5 A).
 
+- **BOUNCE stops every 30 min.** `bounce.cpp` ends a session after `SESSION_MAX_S` = 1800 s, also
+  in the middle of a bounce, and relaunches (seen on the rig 2026-12-22: three stops at ~7460 hops,
+  one every 30 min, nothing in the GUI but a brief "last stop: 30 min restart"). The reason: the
+  session clock `t` is a float in seconds, ~0.12 ms resolution at 30 min, so the 1 ms steps (arm
+  speeds from `t + DT`, the flight model's `f.t += DT`) are off by several % and get worse after.
+  - Fix: the bounce clock and every time value in `bounce.cpp` as `double` (the Teensy 4.1 has a
+    double-precision FPU; ~30 values and the time arrays), then drop the limit.
+  - Test in the twin first with a 2+ hour simulated bounce (`experiments/bounce_fw.py`: counted vs
+    real hops), then flash.
+  - Smaller, GUI only: keep the last stop's reason on screen for a while after a relaunch.
+
 ## 2. Next, moderate effort
 
 - **Light ring.** Constant light, independent of the room (and needed for a faster camera).

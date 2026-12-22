@@ -132,6 +132,7 @@ Pong-Stabilizer/
 │       ├── 5_test_runner.py      automated test protocol (separate from the trackers)
 │       ├── gui_window.py         the tracker's window, in its own process (any size without slowing the tracking)
 │       ├── gui_ui.py             the dashboard that window draws (Qt): camera, top view, charts, bounce panels
+│       ├── tools/mirror_relay.py  feeds the live rig to digital_twin/mirror.py (stop it before flashing)
 │       ├── bounce_run.py         recorded BOUNCE run without the GUI (frames + Teensy log)
 │       ├── 1_tune_color.py       HSV slider tuner (only for DETECTOR_MODE = "sliders")
 │       ├── hsv_values.txt        HSV window for slider mode
@@ -224,7 +225,7 @@ tracker is started.
    |---|---|
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
-   | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest.  Any other key hands back to balancing |
+   | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. Every 30 min a session restarts (the bounce stops, the plate lowers, centres the ball and relaunches; "last stop: 30 min restart"): the firmware's session clock is a float in seconds and gets too coarse for its 1 ms steps after that (`SESSION_MAX_S` in `bounce.cpp`). At 40 mm that is ~9800 hops, at 70 mm ~7500. Any other key hands back to balancing |
    | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the slider, or click − +). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "locked to the plate" (its hops/s equal to the plate's) means it really flies that high; the camera's own estimate reads high in dim light |
    | `+` `-` | camera gain up / down (for the room's light; saved in `camera_gain.txt` and used at the next start; default 2) |
    | `f` | full screen on / off (the window can also be resized freely; both are remembered) |

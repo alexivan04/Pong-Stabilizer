@@ -29,10 +29,33 @@ towards M0/M3 (back).
 
 In the viewer, double-click the ball and ctrl + right-drag to push it.
 
+### Live mirror of the rig
+
+    python mirror.py                       # the twin follows the running rig (Pi at 192.168.0.136)
+
+On the Pi, next to the tracker: `python3 tools/mirror_relay.py` (in
+`pi_code/ball_tracking`; it also appends the Teensy's USB log to `~/teensy_usb.log`).
+The firmware streams the four arms' step pulses on USB every 5 ms; they drive the
+twin's motor model, so its arms and plate move as the real ones are commanded (exact
+while no steps are lost: the rig is open loop). The blue ball is where the camera sees
+it on the plate. In BOUNCE its height is drawn as gravity arcs from one impact to the
+next instead of the camera's noisy per-frame height (the faint ball): the impacts are
+found from the dips in the camera's height, refined by fitting each flight with the
+same curvature, and a missed one is filled in from the hop period; each arc starts
+and ends on the twin's plate. The scene runs 0.3 s behind the rig (`--delay`), so the
+next impact is already seen when an arc is drawn.
+Without the stream (older firmware) the plate stays level and only the ball moves.
+
+`python fake_rig.py` plays a simulated rig into it (`mirror.py --pi 127.0.0.1 --port
+5006`) with the true poses: the mirror's error is on screen (2026-12: plate 0.6 mm,
+tilt 0.01 deg; ball in flight 5.4 mm mean against 7.5 mm for the camera alone,
+though an impact the camera misses still gives one arc too tall).
+
 ## Files
 
 | File | What |
 |---|---|
+| `mirror.py`, `fake_rig.py` | live mirror of the rig, and a simulated rig to test it |
 | `twin.py` | model corrections, stepper model, firmware binding, camera/Pi emulation, viewer |
 | `twin_config.py` | every parameter, with its source (CAD, report, log, code, assumed, calibrated) |
 | `twin_params.json` | values fitted by `calibrate.py` (override the defaults) |

@@ -63,9 +63,10 @@ def read_stl(path):
 # =============================================================================
 # model
 # =============================================================================
-def build_model(p, stop_rad=None):
+def build_model(p, stop_rad=None, ghost=False):
     """MjModel with the corrections; stop_rad: low-stop angle of each motor joint
-    (CAD order 3,4,5,6), None while the stops are still unknown."""
+    (CAD order 3,4,5,6), None while the stops are still unknown. ghost: also
+    balls that only show (mocap, no contacts), for mirror.py."""
     spec = mujoco.MjSpec.from_file(os.path.join(HERE, p["model"]))
     spec.option.timestep = p["timestep"]
     G = mujoco.mjtGeom
@@ -192,6 +193,11 @@ def build_model(p, stop_rad=None):
         act = spec.add_actuator(name=f"stepper{a}", target=f"motor{a}",
                                 trntype=mujoco.mjtTrn.mjTRN_JOINT)
         act.set_to_motor()
+    if ghost:   # mirror.py: the ball as shown (blue, like the rig's) and the camera's own reading (faint)
+        for name, rgba in (("ball_seen", [0.15, 0.4, 1.0, 1]), ("ball_cam", [0.5, 0.7, 1.0, 0.25])):
+            b = spec.worldbody.add_body(name=name, mocap=True, pos=[0.5, 0.5, -1])
+            b.add_geom(name=name, type=G.mjGEOM_SPHERE, size=[p["ball_radius_mm"] / 1000.0, 0, 0],
+                       contype=0, conaffinity=0, mass=0, rgba=rgba)
     return spec.compile()
 
 
@@ -271,6 +277,8 @@ class Firmware:
         L.fw_steps_all.argtypes = [ctypes.c_void_p, ctypes.c_int]
         L.fw_set_dir_setup_ns.argtypes = [ctypes.c_uint64]
         L.fw_dir_errors.restype = ctypes.c_longlong
+        L.fw_usb_capture.argtypes = [ctypes.c_int]
+        L.fw_usb_pop.argtypes = [ctypes.c_void_p, ctypes.c_int]
         L.fw_set_dir_setup_ns(int(round(p["dir_setup_us"] * 1000)))
         self.L = L
         for i, (step, dirp) in enumerate(p["motor_pins"]):
@@ -300,6 +308,15 @@ class Firmware:
 
     def usb_messages(self):
         return self.L.fw_usb_messages()
+
+    def usb_capture(self, on=True):
+        """Keep what the firmware writes to USB (Serial) for usb_read()."""
+        self.L.fw_usb_capture(1 if on else 0)
+
+    def usb_read(self):
+        buf = (ctypes.c_uint8 * 65536)()
+        n = self.L.fw_usb_pop(buf, len(buf))
+        return bytes(buf[:n])
 
 
 # =============================================================================
@@ -379,12 +396,13 @@ class PiCamera:
 # the twin
 # =============================================================================
 class Twin:
-    def __init__(self, p=None, seed=0, verbose_fw=False, cached=None):
+    def __init__(self, p=None, seed=0, verbose_fw=False, cached=None, mirror=False):
+        """mirror: no firmware or camera; drive() moves the motors (mirror.py)."""
         self.p = p = p or load_params()
         self.rng = np.random.default_rng(seed)
         q_level, q_stop = cached or level_and_stops(p)
         self.q_level, self.q_stop = q_level, q_stop
-        self.m = m = build_model(p, stop_rad=q_stop)
+        self.m = m = build_model(p, stop_rad=q_stop, ghost=mirror)
         self.d = d = mujoco.MjData(m)
         self.P = P = Pose(m)
         P.park_ball(d)
@@ -432,8 +450,8 @@ class Twin:
         self.hist_t = np.full(400, -1.0)
         self.hist_p = np.zeros((400, 3))
         self.hist_i = 0
-        self.fw = Firmware(p, verbose=verbose_fw)
-        self.cam = PiCamera(p, self, self.rng)
+        self.fw = None if mirror else Firmware(p, verbose=verbose_fw)
+        self.cam = None if mirror else PiCamera(p, self, self.rng)
         self.lost_steps = np.zeros(4)
         self.bid = m.body("ball").id
 
@@ -487,9 +505,18 @@ class Twin:
     # ---- stepping ----------------------------------------------------------
     def step(self):
         """One physics step; returns the camera frames delivered during it."""
+        self.fw.run_until(self.d.time)
+        self.drive(self.fw.steps())
+        return self.cam.poll(self.d.time)
+
+    def cmd_angles(self, steps):
+        """Motor angles (firmware order, rad) that step counts since power-on command."""
+        return self.theta0 + self.up_sign * np.asarray(steps, float) * self.rad_per_step
+
+    def drive(self, steps):
+        """One physics step with the motors told steps (firmware order, since power-on)."""
         m, d = self.m, self.d
-        self.fw.run_until(d.time)
-        cmd = self.theta0 + self.up_sign * self.fw.steps() * self.rad_per_step
+        cmd = self.cmd_angles(steps)
         q = d.qpos[self.qadr]
         w = d.qvel[self.vadr]
         lag = cmd - q
@@ -505,7 +532,6 @@ class Twin:
         self.hist_t[i] = d.time
         self.hist_p[i] = d.xpos[self.bid]
         self.hist_i += 1
-        return self.cam.poll(d.time)
 
 
 # =============================================================================

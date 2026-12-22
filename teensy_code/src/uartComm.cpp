@@ -1,4 +1,7 @@
 #include "uartComm.h"
+#include "stepperWrapper.h"
+
+extern stepperWrapper stepper_1, stepper_2, stepper_3, stepper_4;
 
 // Referenced from main.cpp
 extern uint8_t pendingPattern;
@@ -39,7 +42,24 @@ static void processPacket() {
     }
 }
 
+// The arms' step pulses for the twin's live mirror (digital_twin/mirror.py), on
+// USB: "A <ms since boot> <M0> <M1> <M2> <M3>" every ARM_STREAM_US. Read-only, and never
+// waits: a line that does not fit in the USB buffer (nobody reading) is dropped.
+const uint32_t ARM_STREAM_US = 5000;
+static void streamArms() {
+    static uint32_t last = 0;
+    uint32_t now = micros();
+    if (now - last < ARM_STREAM_US) return;
+    last = now;
+    char line[64];
+    int n = snprintf(line, sizeof line, "A %lu %ld %ld %ld %ld\n", (unsigned long)millis(),
+                     (long)stepper_1.getPulses(), (long)stepper_2.getPulses(),
+                     (long)stepper_3.getPulses(), (long)stepper_4.getPulses());
+    if (n > 0 && Serial.availableForWrite() >= n) Serial.write((const uint8_t *)line, n);
+}
+
 void checkSerial() {
+    streamArms();
     static enum {
         WAITING_FOR_START,
         READING_PACKET

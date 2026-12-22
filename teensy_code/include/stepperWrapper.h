@@ -28,6 +28,10 @@ public:
     // one step pulse straight to the driver, not counted in the position
     // (the start-up tune pairs every pulse with one back, so it nets to zero)
     void rawPulse(bool positive);
+    // every step pulse sent since boot, signed by DIR (rawPulse included, never
+    // reset): what the motor itself was told, for the twin's live mirror. 32 bits,
+    // so a read is atomic against the step interrupt.
+    int32_t getPulses() const { return _pulses; }
 
     void setTargetRPM(float rpm); 
     void setRunWithoutPosition(bool state) { _runWithoutPosition = state; }
@@ -46,6 +50,7 @@ private:
     bool _runWithoutPosition = false;
 
     volatile long long _internalSteps = 0;
+    volatile int32_t _pulses = 0;
     volatile long long _targetStep = 0;
 
     volatile float _currentSpeed = 0;
