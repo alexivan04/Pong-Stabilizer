@@ -137,22 +137,47 @@ SENSOR_W, SENSOR_H = 1456, 1088
 BAND_STEP = 68           # rows: the band then maps onto whole, even output rows (480/1088 = 15/34)
 
 
+COL_STEP = 182          # sensor columns per 80 output columns (640/1456 = 40/91, and even)
+PLATE_BAND_Z_MM = 160.0  # "plate" band: the plate's distance with the arms at their lowest (closest = biggest)
+PLATE_BAND_PAD_MM = 8.0  # around the detector's search circle
+
+
 def band_for(fps):
-    """(sensor rows, output rows, output row of the band's top), None for <= 60 fps."""
-    if fps <= FRAMERATE:
-        return None
-    rows = BAND_STEP * int((67500.0 / fps - 30) / BAND_STEP)
-    rows = max(BAND_STEP, min(SENSOR_H, rows))
-    h = rows * HEIGHT // SENSOR_H
-    return rows, h, (SENSOR_H - rows) // 2 * HEIGHT // SENSOR_H
+    """The sensor window for fps: dict(x, y, w, h) in sensor pixels, (left, top, w, h)
+    in output pixels and the fastest fps it allows; None for <= 60 fps.
+    fps "plate": just the detector's search circle around the plate."""
+    if fps == "plate":
+        m1, m2, K = load_undistort()
+        mx, my = cv2.convertMaps(m1, m2, cv2.CV_32FC1)
+        u, v, r = plate_roi(K[0, 0], PLATE_BAND_Z_MM)
+        r += (ROI_MARGIN_MM + PLATE_BAND_PAD_MM) * K[0, 0] / PLATE_BAND_Z_MM
+        m = np.zeros((HEIGHT, WIDTH), np.uint8)
+        cv2.circle(m, (int(u), int(v)), int(r), 255, -1)
+        m = m > 0
+        sy, sx = SENSOR_H / HEIGHT, SENSOR_W / WIDTH
+        y0, y1 = my[m].min() * sy, my[m].max() * sy
+        x0, x1 = mx[m].min() * sx, mx[m].max() * sx
+    else:
+        if fps <= FRAMERATE:
+            return None
+        rows = BAND_STEP * int((67500.0 / fps - 30) / BAND_STEP)
+        y0 = (SENSOR_H - max(BAND_STEP, min(SENSOR_H, rows))) / 2
+        y1, x0, x1 = SENSOR_H - y0, 0, SENSOR_W
+    # whole, even output pixels: rows in steps of 68 from a multiple of 34, columns of 182
+    y0 = max(0, int(y0 // 34) * 34)
+    rows = min(SENSOR_H - y0, -(-(int(np.ceil(y1)) - y0) // BAND_STEP) * BAND_STEP)
+    x0 = max(0, int(x0 // COL_STEP) * COL_STEP)
+    cols = min(SENSOR_W - x0, -(-(int(np.ceil(x1)) - x0) // COL_STEP) * COL_STEP)
+    return dict(x=x0, y=y0, w=cols, h=rows,
+                out=(x0 * WIDTH // SENSOR_W, y0 * HEIGHT // SENSOR_H, cols * WIDTH // SENSOR_W, rows * HEIGHT // SENSOR_H),
+                max_fps=67500.0 / (rows + 30))
 
 
-def set_sensor_rows(rows=SENSOR_H):
-    """Reads only rows sensor rows around the middle from the next camera start
-    (all of them: the normal full frame). False if media-ctl can't."""
+def set_sensor_window(x=0, y=0, w=SENSOR_W, h=SENSOR_H):
+    """Reads only this window of the sensor from the next camera start (the
+    default: all of it, the normal full frame). False if media-ctl can't."""
     import re
     import subprocess
-    y = (SENSOR_H - rows) // 2
     for m in range(8):
         dev = f"/dev/media{m}"
         if not os.path.exists(dev):
@@ -163,24 +188,28 @@ def set_sensor_rows(rows=SENSOR_H):
             return False
         e = re.search(r"entity \d+: (imx296 [0-9a-f]+-001a)", p.stdout)
         if e:
-            fmt = f"'{e.group(1)}':0 [fmt:SBGGR10_1X10/{SENSOR_W}x{rows} crop:(0,{y})/{SENSOR_W}x{rows}]"
+            fmt = f"'{e.group(1)}':0 [fmt:SBGGR10_1X10/{w}x{h} crop:({x},{y})/{w}x{h}]"
             return subprocess.run(["media-ctl", "-d", dev, "--set-v4l2", fmt],
                                   capture_output=True, timeout=5).returncode == 0
     return False
 
 
 def start_camera(fps=FRAMERATE):
-    """The camera at fps (60: the full sensor). Its .band is band_for(fps) and
-    .exposure_s the exposure time; pass its frames through full_frame()."""
+    """The camera at fps (60: the full sensor; "plate": the fastest that sees the
+    whole plate). Its .band is band_for(fps), .fps the frame rate and .exposure_s
+    the exposure time; pass its frames through full_frame()."""
     from picamera2 import Picamera2
     band = band_for(fps)
-    if not set_sensor_rows(band[0] if band else SENSOR_H) and band:
-        print("could not set the sensor's rows (media-ctl): 60 fps")
+    if band:
+        fps = min(band["max_fps"], 1e9 if fps == "plate" else fps)
+        fps = int(fps * 10) / 10.0
+    if not (set_sensor_window(band["x"], band["y"], band["w"], band["h"]) if band else set_sensor_window()) and band:
+        print("could not set the sensor's window (media-ctl): 60 fps")
         band, fps = None, FRAMERATE
     picam2 = Picamera2()
     if band:
         # a cropped sensor only starts without the raw stream
-        config = picam2.create_preview_configuration(main={"size": (WIDTH, band[1]), "format": "BGR888"}, raw=None)
+        config = picam2.create_preview_configuration(main={"size": band["out"][2:], "format": "BGR888"}, raw=None)
     else:
         config = picam2.create_preview_configuration(main={"size": (WIDTH, HEIGHT), "format": "BGR888"})
     picam2.configure(config)
@@ -205,8 +234,8 @@ def full_frame(cam, img):
     """A camera frame as a 640x480 one (a band is put back at its place)."""
     if not getattr(cam, "band", None):
         return img
-    _, h, top = cam.band
-    cam.canvas[top:top + h] = img[:h]
+    left, top, w, h = cam.band["out"]
+    cam.canvas[top:top + h, left:left + w] = img[:h, :w]
     return cam.canvas
 
 

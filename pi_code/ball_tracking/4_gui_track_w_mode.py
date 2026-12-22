@@ -181,7 +181,9 @@ map1, map2, new_K = load_undistort()
 FX, CX, CY = new_K[0, 0], new_K[0, 2], new_K[1, 2]
 # --fps N: faster than 60 by reading only a band of the sensor (see ball_detector
 # band_for: at 90 fps the plate's front and back edges are cut off)
-CAMERA_FPS = float(sys.argv[sys.argv.index("--fps") + 1]) if "--fps" in sys.argv else FRAMERATE
+# (--fps plate: just the plate's circle, the fastest that sees all of it)
+CAMERA_FPS = sys.argv[sys.argv.index("--fps") + 1] if "--fps" in sys.argv else FRAMERATE
+CAMERA_FPS = CAMERA_FPS if CAMERA_FPS == "plate" else float(CAMERA_FPS)
 picam2  = start_camera(CAMERA_FPS)
 EXPOSURE_S = picam2.exposure_s
 frame_times = deque(maxlen=120)   # for the measured frame rate on screen
@@ -529,7 +531,7 @@ try:
             cv2.putText(frame, f"{fps_now:.0f} fps", (WIDTH - 110, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                         (255, 255, 255) if fps_now > 0.9 * picam2.fps else (0, 140, 255), 2)
             if picam2.band:
-                cv2.putText(frame, f"of {picam2.fps:.0f}, rows {picam2.band[0]}/1088", (WIDTH - 190, 52),
+                cv2.putText(frame, f"of {picam2.fps:.0f}, window {picam2.band['w']}x{picam2.band['h']}", (WIDTH - 190, 52),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1, cv2.LINE_AA)
         cv2.putText(frame, f"Vx: {vx:.1f}", (20, 160),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
