@@ -225,6 +225,13 @@ tracker is started.
    | `d` | save a snapshot (`snapshot_<time>_frame.png` + `_mask.png`) |
    | `Esc` | quit |
 
+   Camera options: the tracker reads only the plate's circle of the sensor
+   (`--window full` for all of it). `--fps 90` reads a band of rows for 90 fps
+   (the plate's front and back edges are then cut off); `--fps plate` the
+   circle at its fastest, ~64 fps. The sensor's frame rate depends only on the
+   rows read, about 67500 / (rows + 30) fps, and the fisheye lens makes the
+   plate cover ~1020 of the 1088 rows (`tools/crop_fps_test.py` measures it).
+
 5. **Stopping** (`Esc`, `Ctrl-C` or `pkill -f "^python3 4_gui_track_w_mode.py"`)
    sends "ball lost" first, so the Teensy levels the plate. Stopping the Pi script
    does not cut motor power: in an emergency, switch the motors off.

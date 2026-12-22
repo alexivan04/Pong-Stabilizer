@@ -142,11 +142,12 @@ PLATE_BAND_Z_MM = 160.0  # "plate" band: the plate's distance with the arms at t
 PLATE_BAND_PAD_MM = 8.0  # around the detector's search circle
 
 
-def band_for(fps):
-    """The sensor window for fps: dict(x, y, w, h) in sensor pixels, (left, top, w, h)
-    in output pixels and the fastest fps it allows; None for <= 60 fps.
-    fps "plate": just the detector's search circle around the plate."""
-    if fps == "plate":
+def band_for(fps, window=None):
+    """The sensor window: dict(x, y, w, h) in sensor pixels, (left, top, w, h) in
+    output pixels and the fastest fps it allows. window "plate" (or fps "plate"):
+    just the detector's search circle around the plate; otherwise a band of rows
+    for fps, or None (the full sensor) for <= 60 fps."""
+    if fps == "plate" or window == "plate":
         m1, m2, K = load_undistort()
         mx, my = cv2.convertMaps(m1, m2, cv2.CV_32FC1)
         u, v, r = plate_roi(K[0, 0], PLATE_BAND_Z_MM)
@@ -194,12 +195,14 @@ def set_sensor_window(x=0, y=0, w=SENSOR_W, h=SENSOR_H):
     return False
 
 
-def start_camera(fps=FRAMERATE):
-    """The camera at fps (60: the full sensor; "plate": the fastest that sees the
-    whole plate). Its .band is band_for(fps), .fps the frame rate and .exposure_s
-    the exposure time; pass its frames through full_frame()."""
+def start_camera(fps=FRAMERATE, window=None):
+    """The camera at fps (60 with window None: the full sensor; window "plate":
+    only the plate's circle is read, which also allows up to ~64 fps; fps
+    "plate": that window at its fastest). Its .band is band_for(), .fps the
+    frame rate and .exposure_s the exposure time; pass its frames through
+    full_frame()."""
     from picamera2 import Picamera2
-    band = band_for(fps)
+    band = band_for(fps, window)
     if band:
         fps = min(band["max_fps"], 1e9 if fps == "plate" else fps)
         fps = int(fps * 10) / 10.0

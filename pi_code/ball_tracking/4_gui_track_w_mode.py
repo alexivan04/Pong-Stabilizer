@@ -181,10 +181,13 @@ map1, map2, new_K = load_undistort()
 FX, CX, CY = new_K[0, 0], new_K[0, 2], new_K[1, 2]
 # --fps N: faster than 60 by reading only a band of the sensor (see ball_detector
 # band_for: at 90 fps the plate's front and back edges are cut off)
-# (--fps plate: just the plate's circle, the fastest that sees all of it)
+# (--fps plate: just the plate's circle, the fastest that sees all of it, ~64).
+# The camera reads only the plate's circle by default (--window full: all of
+# the sensor): the same detection, less to process, and nicer to look at.
 CAMERA_FPS = sys.argv[sys.argv.index("--fps") + 1] if "--fps" in sys.argv else FRAMERATE
 CAMERA_FPS = CAMERA_FPS if CAMERA_FPS == "plate" else float(CAMERA_FPS)
-picam2  = start_camera(CAMERA_FPS)
+CAMERA_WINDOW = sys.argv[sys.argv.index("--window") + 1] if "--window" in sys.argv else "plate"
+picam2  = start_camera(CAMERA_FPS, None if CAMERA_WINDOW == "full" or (CAMERA_FPS != "plate" and CAMERA_FPS > FRAMERATE) else "plate")
 EXPOSURE_S = picam2.exposure_s
 frame_times = deque(maxlen=120)   # for the measured frame rate on screen
 camera_gain = load_gain()
