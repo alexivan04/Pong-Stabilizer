@@ -1,0 +1,92 @@
+{
+ "session": "20261223_111326",
+ "frames": 204185,
+ "minutes": 56.72431833346685,
+ "found_pct": 99.51857384234884,
+ "lost_events": [
+  {
+   "t_min": 49.83,
+   "text": "ball missing during (3, 9, 'lqr', 'STAR'): PID, CENTER, waiting for the ball",
+   "cause": "room light switched off"
+  },
+  {
+   "t_min": 50.68,
+   "text": "ball missing during (3, 9, 'lqr', 'REST'): PID, CENTER, waiting for the ball",
+   "cause": "room light switched off"
+  }
+ ],
+ "excluded_attempts": [
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "CENTER",
+   "dur_s": 30.0
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "REST",
+   "dur_s": 15.1
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "CIRCLE",
+   "dur_s": 90.1
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "REST",
+   "dur_s": 15.0
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "STAR",
+   "dur_s": 73.5
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "CENTER",
+   "dur_s": 30.0
+  },
+  {
+   "block": 9,
+   "ctrl": "lqr",
+   "phase": "REST",
+   "dur_s": 6.6
+  }
+ ],
+ "estop_events": 0,
+ "solve_us_max": {
+  "LQR": 69,
+  "MPC": 525
+ },
+ "teensy_other": [
+  "End byte mismatch!",
+  "End byte mismatch!"
+ ]
+}
+                             PID                   LQR                   MPC
+CENTER   mean                 2.935 ± 0.845         2.132 ± 0.732         3.334 ± 0.839
+CENTER   p95                  5.333 ± 1.490         4.280 ± 1.650         6.264 ± 1.480
+CIRCLE   mean                11.587 ± 0.414         5.521 ± 0.134         5.742 ± 0.216
+CIRCLE   p95                 16.605 ± 1.148        10.179 ± 0.474        10.865 ± 0.423
+CIRCLE   lag                 -0.067 ± 0.000        -0.017 ± 0.000        -0.028 ± 0.008
+CIRCLE   lagfree_mean        10.702 ± 0.350         5.348 ± 0.156         5.459 ± 0.304
+CIRCLE   amplitude            1.208 ± 0.006         1.063 ± 0.004         1.067 ± 0.007
+CIRCLE   shape               10.375 ± 0.303         3.949 ± 0.115         4.161 ± 0.127
+STAR     mean                11.378 ± 0.260        11.089 ± 0.566         8.516 ± 0.241
+STAR     p95                 23.890 ± 0.816        22.325 ± 1.095        17.827 ± 0.558
+STAR     lag                  0.078 ± 0.008         0.067 ± 0.014         0.061 ± 0.008
+STAR     lagfree_mean        11.375 ± 0.247        10.865 ± 0.524         8.193 ± 0.158
+STAR     amplitude            1.068 ± 0.008         1.048 ± 0.004         1.027 ± 0.002
+STAR     shape                7.275 ± 0.099         6.945 ± 0.341         5.415 ± 0.097
+FIGURE 8 mean                16.719 ± 0.550         6.283 ± 0.454         6.283 ± 0.235
+FIGURE 8 p95                 31.848 ± 2.811        12.554 ± 0.891        12.733 ± 0.878
+FIGURE 8 lag                  0.017 ± 0.014        -0.011 ± 0.008        -0.006 ± 0.008
+FIGURE 8 lagfree_mean        16.801 ± 0.611         6.255 ± 0.433         6.267 ± 0.219
+FIGURE 8 amplitude            1.289 ± 0.004         1.081 ± 0.012         1.078 ± 0.007
+FIGURE 8 shape               12.758 ± 0.249         4.510 ± 0.510         4.734 ± 0.196

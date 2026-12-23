@@ -1,0 +1,380 @@
+11:13:26 start: rounds 3, pattern 90.0 s, rest 15.0 s
+11:13:28 phase: pid CENTER CENTER 30 s
+11:13:58 phase_done: pid CENTER CENTER
+11:13:58 phase: pid REST CENTER 15 s
+11:14:14 phase_done: pid REST CENTER
+11:14:14 phase: pid CIRCLE CIRCLE 90 s
+11:15:44 phase_done: pid CIRCLE CIRCLE
+11:15:44 phase: pid REST CENTER 15 s
+11:15:59 phase_done: pid REST CENTER
+11:15:59 phase: pid STAR STAR 90 s
+11:17:29 phase_done: pid STAR STAR
+11:17:29 phase: pid REST CENTER 15 s
+11:17:44 phase_done: pid REST CENTER
+11:17:44 phase: pid FIGURE 8 FIGURE 8 90 s
+11:19:14 phase_done: pid FIGURE 8 FIGURE 8
+11:19:14 phase: lqr CENTER CENTER 30 s
+11:19:14 teensy: ctl LQR: longest 69 us of the 5000 us tick
+11:19:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:19:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:19:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:19:44 phase_done: lqr CENTER CENTER
+11:19:44 phase: lqr REST CENTER 15 s
+11:19:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:19:59 phase_done: lqr REST CENTER
+11:19:59 phase: lqr CIRCLE CIRCLE 90 s
+11:20:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:20:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:20:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:20:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:20:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:20:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:29 phase_done: lqr CIRCLE CIRCLE
+11:21:29 phase: lqr REST CENTER 15 s
+11:21:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:21:44 phase_done: lqr REST CENTER
+11:21:44 phase: lqr STAR STAR 90 s
+11:21:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:22:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:14 phase_done: lqr STAR STAR
+11:23:14 phase: lqr REST CENTER 15 s
+11:23:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:29 phase_done: lqr REST CENTER
+11:23:29 phase: lqr FIGURE 8 FIGURE 8 90 s
+11:23:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:23:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:24:59 phase_done: lqr FIGURE 8 FIGURE 8
+11:24:59 phase: mpc CENTER CENTER 30 s
+11:25:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:25:14 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:25:24 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:25:29 phase_done: mpc CENTER CENTER
+11:25:29 phase: mpc REST CENTER 15 s
+11:25:34 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:25:44 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:25:44 phase_done: mpc REST CENTER
+11:25:44 phase: mpc CIRCLE CIRCLE 90 s
+11:25:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:26:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:27:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:27:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:27:15 phase_done: mpc CIRCLE CIRCLE
+11:27:15 phase: mpc REST CENTER 15 s
+11:27:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:27:30 phase_done: mpc REST CENTER
+11:27:30 phase: mpc STAR STAR 90 s
+11:27:34 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:27:44 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:27:54 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:04 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:14 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:24 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:34 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:44 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:28:54 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:29:00 phase_done: mpc STAR STAR
+11:29:00 phase: mpc REST CENTER 15 s
+11:29:04 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:29:14 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:29:15 phase_done: mpc REST CENTER
+11:29:15 phase: mpc FIGURE 8 FIGURE 8 90 s
+11:29:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:29:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:29:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:29:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:30:45 phase_done: mpc FIGURE 8 FIGURE 8
+11:30:45 phase: lqr CENTER CENTER 30 s
+11:30:54 teensy: ctl LQR: longest 69 us of the 5000 us tick
+11:31:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:31:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:31:15 phase_done: lqr CENTER CENTER
+11:31:15 phase: lqr REST CENTER 15 s
+11:31:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:31:30 phase_done: lqr REST CENTER
+11:31:30 phase: lqr CIRCLE CIRCLE 90 s
+11:31:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:31:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:31:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:32:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:00 phase_done: lqr CIRCLE CIRCLE
+11:33:00 phase: lqr REST CENTER 15 s
+11:33:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:15 phase_done: lqr REST CENTER
+11:33:15 phase: lqr STAR STAR 90 s
+11:33:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:33:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:34:45 phase_done: lqr STAR STAR
+11:34:45 phase: lqr REST CENTER 15 s
+11:34:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:00 phase_done: lqr REST CENTER
+11:35:00 phase: lqr FIGURE 8 FIGURE 8 90 s
+11:35:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:34 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:44 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:35:54 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:36:04 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:36:14 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:36:24 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:36:30 phase_done: lqr FIGURE 8 FIGURE 8
+11:36:30 phase: mpc CENTER CENTER 30 s
+11:36:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:36:44 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:36:54 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:37:00 phase_done: mpc CENTER CENTER
+11:37:00 phase: mpc REST CENTER 15 s
+11:37:04 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:37:14 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:37:15 phase_done: mpc REST CENTER
+11:37:15 phase: mpc CIRCLE CIRCLE 90 s
+11:37:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:37:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:37:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:37:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:38:45 phase_done: mpc CIRCLE CIRCLE
+11:38:45 phase: mpc REST CENTER 15 s
+11:38:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:39:01 phase_done: mpc REST CENTER
+11:39:01 phase: mpc STAR STAR 90 s
+11:39:04 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:39:14 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:39:24 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:39:34 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:39:44 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:39:54 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:40:04 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:40:14 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:40:24 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:40:31 phase_done: mpc STAR STAR
+11:40:31 phase: mpc REST CENTER 15 s
+11:40:34 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:40:44 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:40:46 phase_done: mpc REST CENTER
+11:40:46 phase: mpc FIGURE 8 FIGURE 8 90 s
+11:40:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:24 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:34 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:44 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:41:54 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:42:04 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:42:14 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:42:16 phase_done: mpc FIGURE 8 FIGURE 8
+11:42:16 phase: pid CENTER CENTER 30 s
+11:42:46 phase_done: pid CENTER CENTER
+11:42:46 phase: pid REST CENTER 15 s
+11:43:01 phase_done: pid REST CENTER
+11:43:01 phase: pid CIRCLE CIRCLE 90 s
+11:44:31 phase_done: pid CIRCLE CIRCLE
+11:44:31 phase: pid REST CENTER 15 s
+11:44:46 phase_done: pid REST CENTER
+11:44:46 phase: pid STAR STAR 90 s
+11:46:16 phase_done: pid STAR STAR
+11:46:16 phase: pid REST CENTER 15 s
+11:46:31 phase_done: pid REST CENTER
+11:46:31 phase: pid FIGURE 8 FIGURE 8 90 s
+11:48:01 phase_done: pid FIGURE 8 FIGURE 8
+11:48:01 phase: mpc CENTER CENTER 30 s
+11:48:01 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:48:11 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:48:21 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:48:31 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:48:31 phase_done: mpc CENTER CENTER
+11:48:31 phase: mpc REST CENTER 15 s
+11:48:41 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:48:46 phase_done: mpc REST CENTER
+11:48:46 phase: mpc CIRCLE CIRCLE 90 s
+11:48:51 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:01 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:11 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:21 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:31 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:41 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:49:51 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:50:01 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:50:11 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:50:16 phase_done: mpc CIRCLE CIRCLE
+11:50:16 phase: mpc REST CENTER 15 s
+11:50:21 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:50:31 teensy: ctl MPC: longest 67 us of the 5000 us tick
+11:50:32 phase_done: mpc REST CENTER
+11:50:32 phase: mpc STAR STAR 90 s
+11:50:41 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:50:51 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:01 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:11 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:21 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:31 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:41 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:51:51 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:52:01 teensy: ctl MPC: longest 525 us of the 5000 us tick
+11:52:02 phase_done: mpc STAR STAR
+11:52:02 phase: mpc REST CENTER 15 s
+11:52:11 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:52:17 phase_done: mpc REST CENTER
+11:52:17 phase: mpc FIGURE 8 FIGURE 8 90 s
+11:52:21 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:52:31 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:52:41 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:52:51 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:01 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:11 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:21 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:31 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:41 teensy: ctl MPC: longest 69 us of the 5000 us tick
+11:53:47 phase_done: mpc FIGURE 8 FIGURE 8
+11:53:47 phase: pid CENTER CENTER 30 s
+11:54:17 phase_done: pid CENTER CENTER
+11:54:17 phase: pid REST CENTER 15 s
+11:54:32 phase_done: pid REST CENTER
+11:54:32 phase: pid CIRCLE CIRCLE 90 s
+11:56:02 phase_done: pid CIRCLE CIRCLE
+11:56:02 phase: pid REST CENTER 15 s
+11:56:17 phase_done: pid REST CENTER
+11:56:17 phase: pid STAR STAR 90 s
+11:57:47 phase_done: pid STAR STAR
+11:57:47 phase: pid REST CENTER 15 s
+11:58:02 phase_done: pid REST CENTER
+11:58:02 phase: pid FIGURE 8 FIGURE 8 90 s
+11:59:32 phase_done: pid FIGURE 8 FIGURE 8
+11:59:32 phase: lqr CENTER CENTER 30 s
+11:59:32 teensy: ctl LQR: longest 69 us of the 5000 us tick
+11:59:42 teensy: ctl LQR: longest 1 us of the 5000 us tick
+11:59:52 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:02 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:02 phase_done: lqr CENTER CENTER
+12:00:02 phase: lqr REST CENTER 15 s
+12:00:12 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:17 phase_done: lqr REST CENTER
+12:00:17 phase: lqr CIRCLE CIRCLE 90 s
+12:00:22 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:32 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:42 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:00:52 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:02 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:12 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:22 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:32 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:42 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:01:47 phase_done: lqr CIRCLE CIRCLE
+12:01:47 phase: lqr REST CENTER 15 s
+12:01:52 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:02 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:03 phase_done: lqr REST CENTER
+12:02:03 phase: lqr STAR STAR 90 s
+12:02:12 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:22 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:32 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:42 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:02:52 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:03:02 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:03:12 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:03:16 lost: ball missing during (3, 9, 'lqr', 'STAR'): PID, CENTER, waiting for the ball
+12:03:21 teensy: End byte mismatch!
+12:03:31 phase: lqr CENTER CENTER 30 s
+12:03:31 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:03:41 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:03:51 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:01 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:01 phase_done: lqr CENTER CENTER
+12:04:01 phase: lqr REST CENTER 15 s
+12:04:07 lost: ball missing during (3, 9, 'lqr', 'REST'): PID, CENTER, waiting for the ball
+12:04:13 teensy: End byte mismatch!
+12:04:23 phase: lqr CENTER CENTER 30 s
+12:04:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:04:53 phase_done: lqr CENTER CENTER
+12:04:53 phase: lqr REST CENTER 15 s
+12:05:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:05:08 phase_done: lqr REST CENTER
+12:05:08 phase: lqr CIRCLE CIRCLE 90 s
+12:05:13 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:05:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:05:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:05:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:05:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:13 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:39 phase_done: lqr CIRCLE CIRCLE
+12:06:39 phase: lqr REST CENTER 15 s
+12:06:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:06:54 phase_done: lqr REST CENTER
+12:06:54 phase: lqr STAR STAR 90 s
+12:07:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:07:13 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:07:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:07:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:07:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:07:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:13 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:24 phase_done: lqr STAR STAR
+12:08:24 phase: lqr REST CENTER 15 s
+12:08:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:39 phase_done: lqr REST CENTER
+12:08:39 phase: lqr FIGURE 8 FIGURE 8 90 s
+12:08:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:08:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:13 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:23 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:33 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:43 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:09:53 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:10:03 teensy: ctl LQR: longest 1 us of the 5000 us tick
+12:10:09 phase_done: lqr FIGURE 8 FIGURE 8
+12:10:09 done: /home/biban/ctl_suite/20261223_111326
