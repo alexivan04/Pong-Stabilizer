@@ -33,6 +33,9 @@ PATTERN_KEYS = [  # (key, label, pattern, icon)
     ("1", "Center", 0, "center"), ("2", "Circle", 1, "circle"), ("3", "Star", 2, "star"),
     ("4", "Figure 8", 3, "fig8"), ("5", "Cycle", None, "cycle"), ("6", "Bounce", BOUNCE, "bounce"),
 ]
+CONTROLLERS = [("PID", "proportional-integral-derivative"), ("LQR", "linear-quadratic state feedback"),
+               ("MPC", "model-predictive, sees the path ahead")]
+CONTROLLER_KEY = 0x1000   # + index: the tracker's code for "this controller" (4_gui_track_w_mode.py)
 BOUNCE_STATES = ["RISE", "CENTRE", "BOUNCE", "LOWER", "PARK", "CALIBRATE"]
 STATE_INFO = {  # name: (colour, what it is doing)
     "RISE": (INK2, "lifting the plate"),
@@ -291,6 +294,7 @@ class Dashboard(QtWidgets.QWidget):
         bounce = st.get("pat") == BOUNCE
         return (self.width(), self.height(), st.get("pat"), st.get("cycle"), st.get("pat_name"), self.hover,
                 st.get("win"), st.get("plate_deg") is None, bounce and st.get("bs") is None, st.get("estop"),
+                st.get("ctrl"),
                 bounce and self.hmax())
 
     # ---- the page ----
@@ -342,7 +346,7 @@ class Dashboard(QtWidgets.QWidget):
         self.draw_camera(p, cam)
         self.draw_alerts(p, cam)
         y = side.y()
-        y = self.draw_patterns(p, QRectF(side.x(), y, SIDE, 128)) + G
+        y = self.draw_patterns(p, QRectF(side.x(), y, SIDE, 128 if st.get("ctrl") is None else 172)) + G
         if bounce:
             bs = st.get("bs")
             if bs is None:
@@ -376,8 +380,8 @@ class Dashboard(QtWidgets.QWidget):
             if st.get("plate_deg") is not None:
                 self.draw_plate_card(p, QRectF(side.x(), y + ball_h + G, SIDE, plate_h))
 
-        hints = ("Space  emergency stop     1–6  pattern     [ ]  bounce height     + −  camera gain     M  mask     D  snapshot"
-                 "     F  full screen     Esc  quit")
+        hints = ("Space  emergency stop    1–6  pattern    C  controller    [ ]  bounce height    + −  camera gain"
+                 "    M  mask    D  snapshot    F  full screen    Esc  quit")
         self.text(p, M + 2, self.LH - 9, hints, 11.5, INK3, still=True)
 
     # ---- top bar ----
@@ -546,7 +550,7 @@ class Dashboard(QtWidgets.QWidget):
         st = self.st
         cols, gap = 3, 8
         bw = (r.width() - 24 - gap * (cols - 1)) / cols
-        bh = (r.height() - 24 - gap) / 2
+        bh = (128 - 24 - gap) / 2
         for i, (key, label, pat, icon) in enumerate(PATTERN_KEYS):
             x = r.x() + 12 + (i % cols) * (bw + gap)
             y = r.y() + 12 + (i // cols) * (bh + gap)
@@ -563,7 +567,28 @@ class Dashboard(QtWidgets.QWidget):
                       QtGui.QFont.DemiBold if active else QtGui.QFont.Normal, still=True)
             self.text(p, b.right() - 10, y + bh / 2 + 4.5, key, 11, INK3, align=Qt.AlignRight, still=True)
             self.hits.append((b, ("k", key)))
+        if st.get("ctrl") is not None:
+            self.draw_controllers(p, QRectF(r.x() + 12, r.y() + 12 + 2 * (bh + gap), r.width() - 24, 34))
         return r.bottom()
+
+    def draw_controllers(self, p, r):
+        """The balancing controller (static): a segmented control, c cycles."""
+        st = self.st
+        bounce = st.get("pat") == BOUNCE
+        # (BOUNCE always balances with the PID, whichever is chosen)
+        self.text(p, r.x() + 2, r.y() + 22, "Bounce: PID" if bounce and st.get("ctrl") else "Controller", 12.5,
+                  INK2, still=True)
+        x0, seg_w = r.x() + 92, (r.width() - 92) / len(CONTROLLERS)
+        for i, (name, _) in enumerate(CONTROLLERS):
+            b = QRectF(x0 + i * seg_w, r.y(), seg_w - 4, r.height())
+            active = st.get("ctrl") == i
+            hov = self.hover == ("k", chr(CONTROLLER_KEY + i))
+            p.setPen(QtGui.QPen(C(ACCENT) if active else C(EDGE), 1.2))
+            p.setBrush(C(ACCENT, 0.22) if active else C(CARD_HI if hov else "#1d1d1d"))
+            p.drawRoundedRect(b, 8, 8)
+            self.text(p, b.center().x(), b.center().y() + 5, name, 13, INK if active else INK2,
+                      QtGui.QFont.DemiBold if active else QtGui.QFont.Normal, align=Qt.AlignHCenter, still=True)
+            self.hits.append((b, ("k", chr(CONTROLLER_KEY + i))))
 
     # ---- normal mode: top view ----
     def draw_path_view(self, p, r):

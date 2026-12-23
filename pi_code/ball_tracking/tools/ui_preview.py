@@ -34,7 +34,8 @@ def states(pat, t_end, fps=60.0):
         st = dict(t=t, found=1, coast=0, u=320 + x * 1.6, v=240 + y * 1.6, r=17.0, x=x, y=y, z=191.0,
                   vx=60 * math.cos(a), vy=40 * math.cos(2 * a), vz=0.0, roi=(322, 238, 205),
                   pat=pat, pat_name="FIGURE 8" if pat == 3 else "BOUNCE", tgt=(tx, ty), plate_deg=24.1,
-                  fps=60.0, cam_fps=60.0, gain=4.0, win="1092x1020", view=(80, 15, 480, 450), cycle=False)
+                  fps=60.0, cam_fps=60.0, gain=4.0, win="1092x1020", view=(80, 15, 480, 450), cycle=False,
+                  ctrl=2)
         if pat == gui_ui.BOUNCE:
             f = 4.9
             plate = 20 + 3 * math.sin(2 * math.pi * f * t)

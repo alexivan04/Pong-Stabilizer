@@ -68,7 +68,8 @@ class FakeSerial:
         pass
 
 
-def run(runs=1, out="sim_runs/test.csv.gz", seed=0, params=None, taps=True, quiet=False, max_sim_s=None):
+def run(runs=1, out="sim_runs/test.csv.gz", seed=0, params=None, taps=True, quiet=False, max_sim_s=None, controller=0):
+    """controller: 0 PID, 1 LQR, 2 MPC (sent with every START)."""
     p = params or load_params()
     rt = load_runner()
     rng = np.random.default_rng(seed + 1000)
@@ -104,7 +105,7 @@ def run(runs=1, out="sim_runs/test.csv.gz", seed=0, params=None, taps=True, quie
         t_send, ts, ball = frames[-1]
         now = tw.d.time
         if ball.found and not st["started"]:
-            teensy.send(rt.PACKET_TYPE_START)
+            teensy.send(rt.PACKET_TYPE_START); teensy.send(10, bytes([controller]))
             st["started"] = True
         if st["started"]:
             teensy.ball(1 if ball.found else 0, ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz)
@@ -161,7 +162,7 @@ def run(runs=1, out="sim_runs/test.csv.gz", seed=0, params=None, taps=True, quie
     w0 = time.time()
     losses = 0
     try:
-        teensy.send(rt.PACKET_TYPE_START)
+        teensy.send(rt.PACKET_TYPE_START); teensy.send(10, bytes([controller]))
         put_ball()                      # on the rig the ball is on the plate before the start
         wait_for_ball(1)
         for r in range(1, runs + 1):
@@ -189,5 +190,6 @@ if __name__ == "__main__":
     ap.add_argument("--out", default="sim_runs/test.csv.gz")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-taps", action="store_true")
+    ap.add_argument("--controller", choices=["pid", "lqr", "mpc"], default="pid")
     a = ap.parse_args()
-    run(a.runs, a.out, a.seed, taps=not a.no_taps)
+    run(a.runs, a.out, a.seed, taps=not a.no_taps, controller=["pid", "lqr", "mpc"].index(a.controller))

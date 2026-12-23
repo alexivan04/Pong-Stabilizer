@@ -145,11 +145,13 @@ Pong-Stabilizer/
     │   ├── main.cpp              start-up, patterns, edge guard, height loop, re-homing, main loop
     │   ├── bounce.cpp            the BOUNCE pattern (launch, vibrating plate, steering)
     │   ├── dryRun.cpp            ball-free test runs (-DBOUNCE_DRY_RUN builds only)
-    │   ├── inverseKinematics.cpp PID + tilt mixing
+    │   ├── inverseKinematics.cpp PID + tilt mixing; the LQR / MPC hook-in, false-ball check
+    │   ├── modelControl.cpp      LQR and MPC on an estimated ball model (see Controllers)
     │   ├── stepperWrapper.cpp    timer-driven stepper motion with acceleration (max 10000 steps/s)
     │   ├── uartComm.cpp          packet parser + Teensy -> Pi messages
     │   └── MT6835_encoder.cpp    encoder driver (unused)
-    ├── include/                  headers; inverseKinematics.h holds most tuning constants
+    ├── include/                  headers; inverseKinematics.h holds most tuning constants,
+    │                             controlGains.h the LQR / MPC gains (generated, don't edit)
     ├── flash_teensy.sh           copy firmware to the Pi and flash the Teensy
     └── plot_data.py              plot x/y/z from a serial capture (out.txt)
 ```
@@ -225,6 +227,7 @@ tracker is started.
    |---|---|
    | `Space` | **emergency stop** (or the red STOP button): detection stops, the plate eases level within 0.5 s and holds its height; a BOUNCE run ends first (it lowers, then holds level). Pattern keys are ignored while stopped; `Space` (RESUME) carries on balancing. With firmware older than the e-stop packet the Teensy only sees "no ball" and re-homes after 3 s, which also ends level |
    | `1` `2` `3` `4` | CENTER, CIRCLE, STAR, FIGURE 8 |
+   | `c` | next balancing controller: PID → LQR → MPC (or click one in the pattern card). The Teensy confirms the one in use every second; it starts in PID after power-up, and BOUNCE always uses the PID. See [Controllers](#controllers) |
    | `5` | cycle all patterns, 25 s each (the start-up default) |
    | `6` | BOUNCE: the plate lowers, centres the ball, measures the height scale once (lifts it 44 mm and back), launches it, then vibrates (7 mm at 5.5 Hz) to keep it bouncing ~40 mm high while a tilt steers it to the centre; it relaunches when the ball comes to rest. Every 30 min a session restarts (the bounce stops, the plate lowers, centres the ball and relaunches; "last stop: 30 min restart"): the firmware's session clock is a float in seconds and gets too coarse for its 1 ms steps after that (`SESSION_MAX_S` in `bounce.cpp`). At 40 mm that is ~9800 hops, at 70 mm ~7500. Any other key hands back to balancing |
    | `[` `]` | BOUNCE height, 15-140 mm in 5 mm steps (or drag the slider, or click − +). It glides there at ~10 mm/s while the ball bounces: the vibration's frequency sets the height (5.5 Hz = 40 mm, h ~ 1/f^2) and its amplitude goes with it. "locked to the plate" (its hops/s equal to the plate's) means it really flies that high; the camera's own estimate reads high in dim light |
@@ -354,6 +357,35 @@ All in `teensy_code/src/`; constants in `include/inverseKinematics.h`.
 
 ---
 
+## Controllers
+
+Besides the PID the firmware has two model-based controllers, chosen at run time
+(`c` in the GUI, packet 10). Both run on a per-axis model identified in the digital
+twin: ball acceleration = −106 mm/s² per degree of tilt command, the arms following
+the command after 5 ms with a 34 ms lag.
+
+- **Estimator** (all modes, so a switch is smooth): a Kalman filter on position,
+  speed and a constant push (the plate's level error, rolling resistance), fed with
+  the tilt actually applied. A frame shows the ball 35 ms late, so it is compared
+  with the estimate of then and the correction carried forward.
+- **LQR**: state feedback on the estimate, plus the tilt that gives the ball the
+  target's acceleration (from the pattern generator run ahead).
+- **MPC**: plans 25 commands, 20 ms apart, against the target's next 0.5 s, within
+  ±12°; a fixed-Hessian QP, solved in closed form and by projected gradient steps
+  when the limit is hit. The longest solve is printed on the Teensy's USB every 10 s.
+
+The gains come from `digital_twin/experiments/control/design.py`, which writes
+`teensy_code/include/controlGains.h`. The design assumes 1.3 × the identified b, so
+a rig whose b is 0.5–1.67 × the twin's still balances, and caps the tilt vector at
+10° (beyond it the steppers lost steps after a push). In the twin, against the PID:
+CIRCLE error 10.6 → 2.3 mm, FIGURE 8 11.7 → 3.0 mm, step overshoot 49 % → 31 % (LQR)
+/ 14 % (MPC). On the rig (3 rounds of the patterns, 2026-12-23), mean error PID →
+LQR / MPC: CIRCLE 11.6 → 5.5 / 5.7 mm, STAR 11.4 → 11.1 / 8.5 mm, FIGURE 8
+16.7 → 6.3 / 6.3 mm, the longest MPC solve 0.5 ms of the 5 ms tick. Tests, tuning,
+robustness, the rig session and what failed are in `docs/report/controllers/NOTES.md`.
+
+---
+
 ## Serial protocol
 
 `0xAA | type | size | payload | XOR(type, size, payload…) | 0xBB`, 115200 baud.
@@ -365,6 +397,9 @@ All in `teensy_code/src/`; constants in `include/inverseKinematics.h`.
 | 3 START | Pi → Teensy | empty |
 | 4 PATTERN_CHANGE | both ways | `<B`: pattern (0 CENTER, 1 CIRCLE, 2 STAR, 3 FIGURE 8, 4 cycle, 5 STEP X, 6 STEP Y) |
 | 5 TARGET_POS | Teensy → Pi | `<fff`: target x, y [mm], plate height [deg above the low stop] |
+| 8 ESTOP | Pi → Teensy | `<B`: 1 stop (level, hold), 0 resume |
+| 9 FALSE_BALL | Teensy → Pi | `<ff`: x, y [mm] of a "ball" that didn't roll when leaned on |
+| 10 CONTROLLER | both ways | `<B`: 0 PID, 1 LQR, 2 MPC; the Teensy echoes it on a change and every 1 s |
 
 Coordinates are in mm relative to the plate centre (`PLATE_CENTRE_MM` from the
 camera's optical axis), with Z = camera-to-ball distance (bigger = plate higher).
@@ -414,6 +449,7 @@ and five taps on the ball. A lost ball aborts the phase, which is repeated.
 
 ```sh
 python3 5_test_runner.py --runs 5 --out ~/test_runs
+python3 5_test_runner.py --runs 5 --out ~/test_runs --controller mpc   # or lqr; folder gets _mpc
 ```
 
 `docs/report/tests/analyze_tests.py` turns the log into the report's tables and

@@ -1,0 +1,9 @@
+fake circle (np.float64(369.6239802727725), np.float64(257.96457460272535), np.float64(19.87736630207326))
+t 1s: arm spread 0.0 deg, max so far 0.0
+t 2s: arm spread 0.0 deg, max so far 0.0
+t 3s: arm spread 15.4 deg, max so far 15.4
+t 4s: arm spread 1.4 deg, max so far 15.7
+t 6s: arm spread 1.4 deg, max so far 15.7
+t 8s: arm spread 1.4 deg, max so far 15.7
+FALSE_BALL packets: 12 lost steps [-0.  0. 64.  0.] arms [16.9 16.8 15.5 16.8]
+USB: []

@@ -1,5 +1,6 @@
 #include "uartComm.h"
 #include "stepperWrapper.h"
+#include "modelControl.h"
 
 extern stepperWrapper stepper_1, stepper_2, stepper_3, stepper_4;
 
@@ -42,6 +43,9 @@ static void processPacket() {
             pendingPatternFlag = true;
         }
         estopActive = on;
+    }
+    if (packetType == PACKET_TYPE_CONTROLLER && rxBuffer[1] >= 1 && rxBuffer[2] <= CTRL_MPC) {
+        controlMode = rxBuffer[2];
     }
     if (packetType == PACKET_TYPE_START) {
         isStarted = true;
@@ -166,6 +170,16 @@ void sendFalseBall(float x, float y) {
     Serial1.write(PACKET_TYPE_FALSE_BALL);
     Serial1.write((uint8_t)sizeof payload);
     Serial1.write(payload, sizeof payload);
+    Serial1.write(checksum);
+    Serial1.write(END_BYTE);
+}
+
+void sendController(uint8_t mode) {
+    byte checksum = PACKET_TYPE_CONTROLLER ^ 1 ^ mode;
+    Serial1.write(START_BYTE);
+    Serial1.write(PACKET_TYPE_CONTROLLER);
+    Serial1.write((uint8_t)1);
+    Serial1.write(mode);
     Serial1.write(checksum);
     Serial1.write(END_BYTE);
 }

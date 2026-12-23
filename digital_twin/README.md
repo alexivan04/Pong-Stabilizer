@@ -24,8 +24,10 @@ towards M0/M3 (back).
     python twin.py                         # viewer; keys 0-7 = pattern (0 CENTER .. 4 cycle, 5/6 steps, 7 BOUNCE),
                                            # 8 take the ball off, 9 put it down 40 mm off centre
     python sim_test_runner.py --runs 1 --out sim_runs/test.csv.gz   # ~8.5 min sim, ~1 min wall
+    python sim_test_runner.py --runs 1 --controller mpc --out sim_runs/mpc.csv.gz   # or lqr
     python compare.py sim_runs/test.csv.gz # report metrics, real vs twin
     python calibrate.py static|dynamic|all # refit twin_params.json against the real log
+    TWIN_FW_LIB=/path/libfw.so python ...  # run on another firmware build (no auto-rebuild)
 
 In the viewer, double-click the ball and ctrl + right-drag to push it.
 
@@ -75,6 +77,7 @@ though an impact the camera misses still gives one arc too tall).
 | `experiments/bounce_fw.py` | the firmware's BOUNCE (`teensy_code/src/bounce.cpp`) on the twin, with rig-like errors (camera tilt, height scale, frame age, a sideways throw); `pattern_on_s` runs it as a pattern of the normal firmware |
 | `experiments/launch_test.py` | launch-only runs (the plate's throw) on the twin |
 | `experiments/dry_run.py` | the firmware's ball-free dry runs (`teensy_code/src/dryRun.cpp`) on the twin: arm lag, lost steps, DIR errors, plate bend and leg push |
+| `experiments/control/` | the LQR / MPC: `sysid.py` (fits the model from PID runs), `design.py` (gains into `teensy_code/include/controlGains.h`), `batch.py` (many runs: designs × rig variants × seeds, each on its own firmware build), `tabulate.py` / `compare_ctrl.py` (metrics), `margin.py` (gain margin of the linear loop), `plot_*.py`. Results: `docs/report/controllers/NOTES.md` |
 | `experiments/record_playback.py` | records the firmware balancing a ball on the twin into `teensy_code/include/playbackData.h`, which the playback dry run replays on the rig |
 | `octobouncer*.xml`, `meshes/`, `build_model.py`, `holes.py` | the CAD-generated model (unchanged) |
 | `sim.py` | the original generic demo (own PID, position-servo motors), kept for reference |

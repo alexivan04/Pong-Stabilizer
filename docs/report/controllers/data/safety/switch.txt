@@ -1,0 +1,14 @@
+CENTER 0->1: ball max 0.6 mm before, 0.7 mm in the 2 s after; arm step max 0.04 before, 0.05 deg after
+CENTER 1->2: ball max 0.9 mm before, 0.7 mm in the 2 s after; arm step max 0.05 before, 0.06 deg after
+CENTER 2->0: ball max 0.8 mm before, 0.8 mm in the 2 s after; arm step max 0.04 before, 0.04 deg after
+CENTER 0->2: ball max 0.8 mm before, 0.7 mm in the 2 s after; arm step max 0.04 before, 0.05 deg after
+CENTER 2->1: ball max 0.9 mm before, 0.9 mm in the 2 s after; arm step max 0.05 before, 0.06 deg after
+CENTER 1->0: ball max 0.9 mm before, 1.5 mm in the 2 s after; arm step max 0.05 before, 0.04 deg after
+CIRCLE 0->1: radius 61-62 before, 53-63 after; arm step max 0.12 before, 0.11 deg after
+CIRCLE 1->2: radius 52-53 before, 52-53 after; arm step max 0.07 before, 0.06 deg after
+CIRCLE 2->0: radius 52-54 before, 53-67 after; arm step max 0.09 before, 0.11 deg after
+CIRCLE 0->2: radius 60-62 before, 50-62 after; arm step max 0.10 before, 0.18 deg after
+CIRCLE 2->1: radius 47-54 before, 49-54 after; arm step max 0.26 before, 0.10 deg after
+CIRCLE 1->0: radius 52-54 before, 54-66 after; arm step max 0.07 before, 0.09 deg after
+on plate True lost steps [0. 0. 0. 0.] echoes [0, 1, 2]
+USB: []

@@ -1,0 +1,5 @@
+start90,0 centred: 1 mm; false 0
+ pattern 1 on plate True false 0
+ pattern 2 on plate True false 0
+ pattern 3 on plate True false 0
+USB: []

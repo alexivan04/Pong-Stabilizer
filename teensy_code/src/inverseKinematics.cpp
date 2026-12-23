@@ -1,5 +1,6 @@
 #include "inverseKinematics.h"
-#include "uartComm.h" 
+#include "uartComm.h"
+#include "modelControl.h"
 
 volatile float Kp = 0.149f / UNIT_SCALE;
 volatile float Ki = 0.112f / UNIT_SCALE;
@@ -84,7 +85,11 @@ float calculateArmAngle(int i, float pitch, float roll) {
     return (gamma_angle + beta) * 180.0f / PI;
 }
 
-void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles) {
+// --- MODEL-BASED MODES (modelControl.h): their estimator runs in every mode, so a
+// switch takes over from a warm state; BOUNCE always uses the PID (allowModel false).
+static const uint32_t CTL_LOST_RESET_MS = 100;   // lost longer: the estimate rests on the target
+
+void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles, bool allowModel) {
     float rawX = 0;
     float rawY = 0;
     bool found = false;
@@ -141,6 +146,68 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
         if (now - lostSince >= I_LOST_MS) bleedUntil = now + I_BLEED_MS;
         lostSince = 0;
     }
+    // --- the model's estimate (all modes) and its command (LQR / MPC) ---
+    static uint32_t seenPackets = 0, ctlLostSince = 0;
+    static bool ctlHad = false;
+    bool fresh = ballPackets != seenPackets;
+    seenPackets = ballPackets;
+    const float tgtIn[2] = {targetX, targetY}, meas[2] = {rawX, rawY};
+    if (found) {
+        bool longLoss = ctlLostSince != 0 && now - ctlLostSince >= I_LOST_MS;
+        for (int a = 0; a < 2; a++) {
+            if (!ctlHad || !ctlAxis[a].valid) ctlReset(ctlAxis[a], meas[a]);
+            if (longLoss) ctlAxis[a].d = 0;            // re-homed meanwhile: its level error is gone
+            if (fresh) ctlMeasure(ctlAxis[a], meas[a]);
+        }
+        ctlLostSince = 0;
+        ctlHad = true;
+    } else {
+        if (ctlLostSince == 0) ctlLostSince = now ? now : 1;
+        if (now - ctlLostSince >= CTL_LOST_RESET_MS)
+            for (int a = 0; a < 2; a++) { ctlAxis[a].x = tgtIn[a]; ctlAxis[a].v = 0; }
+        ctlHad = false;
+    }
+    // a frame or two without the ball: main.cpp's target drops to the centre, which the
+    // PID doesn't feel (its position drops too) but the model would chase from where it
+    // still thinks the ball is; so it keeps the last target until the estimate rests
+    static float tgtHeld[2] = {0, 0};
+    bool shortLoss = !found && now - ctlLostSince < CTL_LOST_RESET_MS;
+    float tgt[2];
+    for (int a = 0; a < 2; a++) {
+        if (found) tgtHeld[a] = tgtIn[a];
+        tgt[a] = shortLoss ? tgtHeld[a] : tgtIn[a];
+    }
+    // (BOUNCE mixes the PID's output with its own: the model's plate is not the real one there)
+    if (!allowModel) ctlAxis[0].d = ctlAxis[1].d = 0;
+    bool model = allowModel && controlMode != CTRL_PID;
+    float uModel[2] = {0, 0};
+    // the solve time, logged on USB every 10 s (the loop has 5 ms)
+    static uint32_t ctlMaxUs = 0, ctlLogged = 0;
+    uint32_t ctlT0 = micros();
+    if (model) {
+        for (int a = 0; a < 2; a++) {
+            if (controlMode == CTRL_LQR) {
+                float rd = 0, rdd = 0;
+                if (ctlPreviewOk) {
+                    float D = ctlPreviewDt(), r1 = ctlPreview[a][0], r2 = ctlPreview[a][1];
+                    rd  = (-3 * tgt[a] + 4 * r1 - r2) / (2 * D);
+                    rdd = (tgt[a] - 2 * r1 + r2) / (D * D);
+                }
+                uModel[a] = ctlLQR(ctlAxis[a], tgt[a], rd, rdd);
+            } else {
+                uModel[a] = ctlMPC(ctlAxis[a], a, tgt[a]);
+            }
+        }
+        uint32_t us = micros() - ctlT0;
+        if (us > ctlMaxUs) ctlMaxUs = us;
+        if (now - ctlLogged >= 10000) {
+            ctlLogged = now;
+            Serial.printf("ctl %s: longest %lu us of the 5000 us tick\n", controlMode == CTRL_LQR ? "LQR" : "MPC",
+                          (unsigned long)ctlMaxUs);
+            ctlMaxUs = 0;
+        }
+    }
+
     // --- FALSE BALL: see FALSE_* in inverseKinematics.h ---
     static uint32_t stillSince = 0, falseLostSince = 0, falseSent = 0;
     static float stillX = 0, stillY = 0, falseX = 0, falseY = 0;
@@ -149,8 +216,8 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
         if (falseBall) {
             if (sqrtf(sq(rawX - falseX) + sq(rawY - falseY)) > FALSE_FREE_MM) falseBall = false;
         } else {
-            float leanX = pidValues.P * errorX + pidValues.I * errX_int;
-            float leanY = pidValues.P * errorY + pidValues.I * errY_int;
+            float leanX = model ? uModel[0] : pidValues.P * errorX + pidValues.I * errX_int;
+            float leanY = model ? uModel[1] : pidValues.P * errorY + pidValues.I * errY_int;
             bool leaning = sqrtf(sq(errorX) + sq(errorY)) >= FALSE_ERR_MM &&
                            sqrtf(sq(leanX) + sq(leanY)) >= FALSE_LEAN_DEG;
             if (!leaning) stillSince = 0;
@@ -171,7 +238,7 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
     }
     // level: the integral goes (the tilt it held is the one being undone)
     bool level = falseBall || estopActive;
-    if (level) { errX_int = 0; errY_int = 0; }
+    if (level) { errX_int = 0; errY_int = 0; ctlAxis[0].d = ctlAxis[1].d = 0; }
 
     const float intLimit = 50.0f * UNIT_SCALE;
     if (ballData.is_found && !level) {
@@ -210,6 +277,24 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
     lastFilteredTY = filteredTY;
     lastErrY = errorY;
 
+    if (model) { roll_deg = uModel[0]; pitch_deg = uModel[1]; }
+    // the model's command goes to full lean on both axes at once after a push, more
+    // than the steppers hold (lost steps in the twin): the tilt vector's length is
+    // limited (CTL_U_NORM), and optionally its rate (CTL_U_RATE), from what was last
+    // applied in any mode, so a switch is still smooth
+    if (model && ctlUNorm() > 0) {
+        float n = sqrtf(sq(roll_deg) + sq(pitch_deg));
+        if (n > ctlUNorm()) { roll_deg *= ctlUNorm() / n; pitch_deg *= ctlUNorm() / n; }
+    }
+    static float lastU[2] = {0, 0};
+    if (model && ctlURate() > 0) {
+        float du = ctlURate() * dt;
+        roll_deg  = constrain(roll_deg,  lastU[0] - du, lastU[0] + du);
+        pitch_deg = constrain(pitch_deg, lastU[1] - du, lastU[1] + du);
+    }
+    lastU[0] = constrain(roll_deg, -12.0f, 15.0f);
+    lastU[1] = constrain(pitch_deg, -12.0f, 15.0f);
+
     // Constrain the maximum tilt to 15 degrees to prevent mechanical crashes
     pitch_deg = constrain(pitch_deg, -12.0f, 15.0f) * 1.0f;
     roll_deg = constrain(roll_deg, -12.0f, 15.0f) * -1.0f;
@@ -219,6 +304,9 @@ void computeMotorAngles(float targetX, float targetY, volatile float *motorAngle
     drive = constrain(drive + (level ? -dt : dt) / LEVEL_EASE_S, 0.0f, 1.0f);
     pitch_deg *= drive;
     roll_deg  *= drive;
+    // the estimator's plate follows what is applied (roll's sign flipped above)
+    ctlPredict(ctlAxis[0], -roll_deg);
+    ctlPredict(ctlAxis[1], pitch_deg);
 
     // --- LINEAR DEGREE MIXING ---
     // Tilt only, relative to the current plate height; main.cpp adds the

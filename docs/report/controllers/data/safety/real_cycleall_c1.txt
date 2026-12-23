@@ -1,0 +1,8 @@
+false so far 0; ball from 60,0: dist after 5 s 0 mm, max 60
+false so far 0; ball from 0,-50: dist after 5 s 0 mm, max 50
+false so far 0; ball from -45,45: dist after 5 s 1 mm, max 64
+false so far 0; ball from 12,0: dist after 5 s 42 mm, max 42
+false so far 0; ball from 0,11: dist after 5 s 53 mm, max 100
+false so far 0; ball from 90,0: dist after 5 s 53 mm, max 90
+on plate: True FALSE_BALL packets: 0
+USB: []

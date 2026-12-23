@@ -15,6 +15,7 @@ const byte PACKET_TYPE_BOUNCE_HEIGHT  = 7;  // Pi -> Teensy: how high the ball s
 const byte PACKET_TYPE_BOUNCE_STATUS  = 6;  // Teensy -> Pi: the bounce pattern's state (bounce.cpp)
 const byte PACKET_TYPE_ESTOP          = 8;  // Pi -> Teensy: emergency stop on (1) / off (0)
 const byte PACKET_TYPE_FALSE_BALL     = 9;  // Teensy -> Pi: the "ball" didn't roll when leaned on (x, y mm)
+const byte PACKET_TYPE_CONTROLLER     = 10; // both ways: the balancing controller, 0 PID, 1 LQR, 2 MPC (modelControl.h)
 
 struct __attribute__((packed)) BallData {
   uint8_t is_found;
@@ -44,5 +45,6 @@ void sendPatternChange(uint8_t patternIndex);
 void sendTargetPos(float tx, float ty, float heightDeg);
 void sendBounceStatus(const uint8_t *payload, uint8_t size);
 void sendFalseBall(float x, float y);
+void sendController(uint8_t mode);
 
 #endif // UART_COMM_H

@@ -1,0 +1,10 @@
+before: spread 15.6 arms [30.3 29.6 15.  14.7] lost [ 0. -0.  0. -0.]
++0.25s: spread 16.82 deg, mean arm 11.8
++0.5s: spread 1.57 deg, mean arm 17.5
++1s: spread 1.49 deg, mean arm 17.5
++2s: spread 1.49 deg, mean arm 17.5
++4s: spread 1.49 deg, mean arm 17.5
++6s: spread 1.49 deg, mean arm 17.5
+lost after stop [-64.  -0.   0.  -0.]
+after resume: spread 0.8 ball on plate True
+USB: []

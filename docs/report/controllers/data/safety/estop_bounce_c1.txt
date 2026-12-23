@@ -1,0 +1,9 @@
+before: spread 0.9 arms [21.3 21.6 22.2 21.8]
++0.25s: spread 0.43 deg, mean arm 17.8
++0.5s: spread 0.25 deg, mean arm 12.5
++1s: spread 0.25 deg, mean arm 11.9
++2s: spread 0.01 deg, mean arm 12.8
++4s: spread 0.00 deg, mean arm 16.8
++6s: spread 0.00 deg, mean arm 16.9
+after resume: spread 0.8 ball on plate True
+USB: []

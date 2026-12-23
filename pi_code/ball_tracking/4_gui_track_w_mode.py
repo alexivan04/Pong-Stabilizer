@@ -30,6 +30,9 @@ PACKET_TYPE_BOUNCE_STATUS  = 6
 PACKET_TYPE_BOUNCE_HEIGHT  = 7
 PACKET_TYPE_ESTOP          = 8    # Pi -> Teensy: emergency stop on/off
 PACKET_TYPE_FALSE_BALL     = 9    # Teensy -> Pi: the "ball" didn't roll when the plate leaned on it
+PACKET_TYPE_CONTROLLER     = 10   # both ways: the balancing controller (teensy_code modelControl.h)
+CONTROLLERS                = ["PID", "LQR", "MPC"]
+CONTROLLER_KEY             = 0x1000   # the dashboard's controller buttons send this + the index
 PATTERN_BOUNCE             = 7
 # Teensy's plate-height range in deg above the low stop (HEIGHT_MIN/MAX_DEG in inverseKinematics.h)
 PLATE_HEIGHT_MIN_DEG, PLATE_HEIGHT_MAX_DEG = 17.0, 40.0
@@ -89,6 +92,10 @@ ESTOP_RESEND_S  = 0.25
 estop           = False
 estop_sent_t    = 0.0
 false_ball_t    = -1e9    # when the Teensy last called the ball a false one
+# The balancing controller (c, or the dashboard's buttons): PID, or the model-based
+# LQR / MPC (BOUNCE always uses the PID). The Teensy starts with the PID and reports
+# the one in use; None: firmware without them.
+controller_now  = None
 
 # --- OPTIONAL RUN LOG (TRACK_LOG=/path/dir): per-frame CSV + a frame every 2 s ---
 LOG_DIR = os.environ.get("TRACK_LOG")
@@ -120,6 +127,10 @@ def set_estop(on):
         send_packet(PACKET_TYPE_ESTOP, struct.pack('<B', 1 if on else 0))
     print("EMERGENCY STOP: plate held level, Space resumes" if on else "resumed")
 
+def set_controller(n):
+    send_packet(PACKET_TYPE_CONTROLLER, struct.pack('<B', n))
+    print(f"controller: {CONTROLLERS[n]}")
+
 def sync_bounce_height():
     """Send the wanted bounce height until the Teensy reports it."""
     global height_sent_t
@@ -138,7 +149,7 @@ _rx_state = 0  # 0=waiting for START_BYTE, 1=reading packet
 
 def receive_packets():
     global current_pattern, current_pattern_text, pattern_start_time
-    global target_x, target_y, plate_height_deg, bounce_status, bounce_status_t, false_ball_t
+    global target_x, target_y, plate_height_deg, bounce_status, bounce_status_t, false_ball_t, controller_now
     global _rx_buf, _rx_state
 
     while ser.in_waiting > 0:
@@ -179,6 +190,8 @@ def receive_packets():
                         target_x, target_y = struct.unpack('<ff', bytes(payload))
                     elif p_type == PACKET_TYPE_TARGET_POS and p_size == 12:
                         target_x, target_y, plate_height_deg = struct.unpack('<fff', bytes(payload))
+                    elif p_type == PACKET_TYPE_CONTROLLER and p_size == 1 and payload[0] < len(CONTROLLERS):
+                        controller_now = payload[0]
                     elif p_type == PACKET_TYPE_FALSE_BALL and p_size == 8:
                         fx, fy = struct.unpack('<ff', bytes(payload))
                         if tracker.accepted is not None:
@@ -306,7 +319,7 @@ try:
             "win": f"{picam2.band['w']}x{picam2.band['h']}" if picam2.band else None, "view": VIEW,
             "bs": bs_fresh, "bh": bounce_height, "hz": hz and f1(hz),
             "rate": hop_rate() if bs_fresh else None,
-            "estop": estop, "false_ago": f1(tnow - false_ball_t) if tnow - false_ball_t < 10 else None,
+            "estop": estop, "ctrl": controller_now, "false_ago": f1(tnow - false_ball_t) if tnow - false_ball_t < 10 else None,
         })
         window.show(frame)
         if log_file is not None:
@@ -327,6 +340,10 @@ try:
             break
         elif key == ord(' '):
             set_estop(not estop)
+        elif key == ord('c'):
+            set_controller(((controller_now or 0) + 1) % len(CONTROLLERS))
+        elif CONTROLLER_KEY <= key < CONTROLLER_KEY + len(CONTROLLERS):
+            set_controller(key - CONTROLLER_KEY)
         elif estop and key in tuple(map(ord, "123456")):
             print("emergency stop is on: Space resumes first")
         elif key in (ord('+'), ord('='), ord('-')):

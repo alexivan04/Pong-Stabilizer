@@ -13,3 +13,4 @@ digital_twin/sim_runs/
 digital_twin/log.csv
 pi_code/ball_tracking/camera_gain.txt
 pi_code/ball_tracking/window_state.json
+digital_twin/firmware_host/*.lock

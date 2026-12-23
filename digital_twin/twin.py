@@ -38,7 +38,7 @@ import mujoco
 from twin_config import HERE, PI_CODE, load_params
 
 FW_DIR = os.path.join(HERE, "firmware_host")
-FW_LIB = os.path.join(FW_DIR, "libfirmware.so")
+FW_LIB = os.environ.get("TWIN_FW_LIB") or os.path.join(FW_DIR, "libfirmware.so")   # (TWIN_FW_LIB: a build of yours, not rebuilt)
 MESHES = os.path.join(HERE, "meshes")
 LEGS = (3, 4, 5, 6)              # leg numbers in the CAD model
 
@@ -267,8 +267,17 @@ class Firmware:
         src = [os.path.join(HERE, "..", "teensy_code", d) for d in ("src", "include")]
         newest = max(os.path.getmtime(os.path.join(s, f)) for s in src + [FW_DIR, os.path.join(FW_DIR, "shim")]
                      for f in os.listdir(s) if f.endswith((".cpp", ".h")))
-        if not os.path.exists(FW_LIB) or os.path.getmtime(FW_LIB) < newest:
-            subprocess.run([os.path.join(FW_DIR, "build.sh")], check=True, stdout=subprocess.DEVNULL)
+        if not os.environ.get("TWIN_FW_LIB") and (not os.path.exists(FW_LIB) or os.path.getmtime(FW_LIB) < newest):
+            # several twins starting at once: one builds (to a temporary file, then renamed
+            # into place), the others wait for it instead of loading a half-written library
+            import fcntl
+            with open(FW_LIB + ".lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if not os.path.exists(FW_LIB) or os.path.getmtime(FW_LIB) < newest:
+                    tmp = f"{FW_LIB}.{os.getpid()}.tmp"
+                    subprocess.run([os.path.join(FW_DIR, "build.sh")], check=True, stdout=subprocess.DEVNULL,
+                                   env=dict(os.environ, OUT=tmp))
+                    os.replace(tmp, FW_LIB)
         L = ctypes.CDLL(FW_LIB)
         L.fw_run_until.argtypes = [ctypes.c_uint64]
         L.fw_now_ns.restype = ctypes.c_uint64

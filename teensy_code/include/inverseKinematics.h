@@ -86,7 +86,7 @@ const float servo_gamma[4] = {5*PI/4.0f, 3*PI/4.0f, PI/4.0f, 7*PI/4.0f};
 extern volatile float motorAngles[4];
 
 float calculateArmAngle(int i, float pitch, float roll);
-void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles);
+void computeMotorAngles(float targetX, float targetY, volatile float *motorAngles, bool allowModel = true);
 void resetPID();
 void resetPIDFilters();
 

@@ -1,0 +1,8 @@
+d_drift   100: stable for true/design b in [0.20, 1.99] (of 0.2..4.0)
+d_drift   200: stable for true/design b in [0.20, 1.99] (of 0.2..4.0)
+d_drift   300: stable for true/design b in [0.20, 1.89] (of 0.2..4.0)
+d_drift   500: stable for true/design b in [0.24, 1.80] (of 0.2..4.0)
+d_drift   700: stable for true/design b in [0.28, 1.80] (of 0.2..4.0)
+d_drift  1000: stable for true/design b in [0.33, 1.71] (of 0.2..4.0)
+d_drift  2000: stable for true/design b in [0.36, 1.55] (of 0.2..4.0)
+d_drift  3000: stable for true/design b in [0.38, 1.55] (of 0.2..4.0)

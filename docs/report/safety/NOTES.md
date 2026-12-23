@@ -39,7 +39,10 @@ A real ball rolls when the plate leans on it.
 **Control check:** one sequence in the real-ball test lost the ball after it was
 teleported to 12 mm right after a previous placement. The same run on the firmware
 from before these changes (`git archive HEAD`) gave identical numbers. It is an
-artefact of the test, not of the check.
+artefact of the test, not of the check. *Found later (controllers/NOTES.md, section
+9):* the test left the start-up pattern, CYCLE_ALL, which switches to CIRCLE after
+25 s, so the later placements dropped the ball onto a moving target. With CENTER
+sent first, every placement centres to ≤ 1 mm.
 
 ## On the rig
 Flashed 2026-12-22. The emergency stop is Space or the STOP button in the GUI. It

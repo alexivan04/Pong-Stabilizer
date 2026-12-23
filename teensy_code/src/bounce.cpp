@@ -929,7 +929,7 @@ float runBounceSession(float fromDeg, float share[4], bool allowExit) {
                     for (int i = 0; i < 4; i++) pidRaw[i] = pidHold[i];
                 }
                 if (found || t - lastFound < 0.3f || estopActive) {
-                    computeMotorAngles(0.0f, 0.0f, motorAngles);   // (e-stop: eases to level)
+                    computeMotorAngles(0.0f, 0.0f, motorAngles, false);   // PID only; (e-stop: eases to level)
                     for (int i = 0; i < 4; i++) pidRaw[i] = -motorAngles[i];
                 }
             }

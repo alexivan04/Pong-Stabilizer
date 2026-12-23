@@ -7,6 +7,7 @@
 #include "inverseKinematics.h"
 #include "patterns.h"
 #include "plateCurve.h"
+#include "modelControl.h"
 
 #define CS_ENC           0
 #define CAL_ENC          12
@@ -117,9 +118,64 @@ void getPatternTarget(PatternType pt, float t, float &tx, float &ty) {
     }
 }
 
+// The target's state between ticks (blend, edge guard, rate limiter). A struct, so
+// the MPC's preview can run a copy of it ahead without touching the real one.
+struct TargetGen {
+    PatternType fadeType = PATTERN_CENTER;
+    float fadeStart = -100.0f, fromX = 0.0f, fromY = 0.0f, lastX = 0.0f, lastY = 0.0f;
+    bool edge = false;
+    float curX = 0.0f, curY = 0.0f;
+};
+static TargetGen targetGen;
+
+// One step of the target, for pattern type at time t (s), dt after the last step.
+static void targetStep(TargetGen &g, PatternType currType, float t, float dt, float &tx, float &ty) {
+    float raw_tx, raw_ty;
+    getPatternTarget(currType, t, raw_tx, raw_ty);
+
+    // --- BLEND: a new pattern takes over from where the target was, smoothly over
+    // PATTERN_FADE_S. Its target used to jump to the new pattern's point (the
+    // circle starts 50 mm out): the rate limiter made that a run at 120 mm/s, and
+    // the PID tilted ~12 deg. (Fading through the centre instead made the same run
+    // inwards.) The step test patterns keep their steps (that is what they measure).
+    if (currType != g.fadeType) { g.fadeType = currType; g.fadeStart = t; g.fromX = g.lastX; g.fromY = g.lastY; }
+    if (currType != PATTERN_STEP_X && currType != PATTERN_STEP_Y) {
+        float f = constrain((t - g.fadeStart) / PATTERN_FADE_S, 0.0f, 1.0f);
+        float k = (1.0f - cosf(PI * f)) / 2.0f;
+        raw_tx = g.fromX + (raw_tx - g.fromX) * k;
+        raw_ty = g.fromY + (raw_ty - g.fromY) * k;
+    }
+    g.lastX = raw_tx;
+    g.lastY = raw_ty;
+
+    // --- EDGE GUARD (set from the ball in getTrajectoryTarget) ---
+    if (g.edge) { raw_tx = 0.0f; raw_ty = 0.0f; }
+
+    // --- TARGET RATE LIMITER ---
+    float dx   = raw_tx - g.curX;
+    float dy   = raw_ty - g.curY;
+    float dist = sqrt(dx * dx + dy * dy);
+    float max_step = 120.0f * PATTERN_SCALE * dt;
+    if (dist > max_step) {
+        g.curX += (dx / dist) * max_step;
+        g.curY += (dy / dist) * max_step;
+    } else {
+        g.curX = raw_tx;
+        g.curY = raw_ty;
+    }
+    tx = g.curX;
+    ty = g.curY;
+}
+
+// CYCLE_ALL: the sub-pattern at time t (switches every 25 s)
+static PatternType cycleType(float t) {
+    return static_cast<PatternType>(((int)(t / 25.0f)) % 4);
+}
+
 void getTrajectoryTarget(float &tx, float &ty) {
     if (!ballData.is_found) {
         tx = 0.0f; ty = 0.0f;
+        ctlPreviewOk = false;
         return;
     }
 
@@ -129,9 +185,8 @@ void getTrajectoryTarget(float &tx, float &ty) {
 
     // CYCLE_ALL: switch sub-pattern every 25 s, notify Pi on change
     if (currentPattern == PATTERN_CYCLE_ALL) {
-        const float   modeDuration    = 25.0f;
-        int           currentModeIndex = (int)(t / modeDuration);
-        PatternType   newType          = static_cast<PatternType>(currentModeIndex % 4);
+        int           currentModeIndex = (int)(t / 25.0f);
+        PatternType   newType          = cycleType(t);
 
         // Detect transition and notify Pi
         static int    lastModeIndex = -1;
@@ -144,60 +199,29 @@ void getTrajectoryTarget(float &tx, float &ty) {
         currType = newType;
     }
 
-    float raw_tx, raw_ty;
-    getPatternTarget(currType, t, raw_tx, raw_ty);
-
-    // --- BLEND: a new pattern takes over from where the target was, smoothly over
-    // PATTERN_FADE_S. Its target used to jump to the new pattern's point (the
-    // circle starts 50 mm out): the rate limiter made that a run at 120 mm/s, and
-    // the PID tilted ~12 deg. (Fading through the centre instead made the same run
-    // inwards.) The step test patterns keep their steps (that is what they measure).
-    static PatternType fadeType = PATTERN_CENTER;
-    static float fadeStart = -100.0f, fromX = 0.0f, fromY = 0.0f, lastX = 0.0f, lastY = 0.0f;
-    if (currType != fadeType) { fadeType = currType; fadeStart = t; fromX = lastX; fromY = lastY; }
-    if (currType != PATTERN_STEP_X && currType != PATTERN_STEP_Y) {
-        float f = constrain((t - fadeStart) / PATTERN_FADE_S, 0.0f, 1.0f);
-        float k = (1.0f - cosf(PI * f)) / 2.0f;
-        raw_tx = fromX + (raw_tx - fromX) * k;
-        raw_ty = fromY + (raw_ty - fromY) * k;
-    }
-    lastX = raw_tx;
-    lastY = raw_ty;
-
     // --- EDGE GUARD: back to the centre while the ball is near the edge/screws ---
-    static bool edgeGuardActive = false;
     float ballR = sqrt(sq(ballData.x) + sq(ballData.y));
-    if (ballR > EDGE_GUARD_MM) edgeGuardActive = true;
-    else if (ballR < EDGE_RESUME_MM) edgeGuardActive = false;
-    if (edgeGuardActive) { raw_tx = 0.0f; raw_ty = 0.0f; }
+    if (ballR > EDGE_GUARD_MM) targetGen.edge = true;
+    else if (ballR < EDGE_RESUME_MM) targetGen.edge = false;
 
-    // --- TARGET RATE LIMITER ---
-    static float    current_tx = 0.0f;
-    static float    current_ty = 0.0f;
-    static uint32_t lastTime   = millis();
-
+    static uint32_t lastTime = millis();
     uint32_t now = millis();
     float    dt  = (now - lastTime) / 1000.0f;
     lastTime = now;
     if (dt <= 0.0f || dt > 0.1f) dt = 0.005f;
 
-    float dx   = raw_tx - current_tx;
-    float dy   = raw_ty - current_ty;
-    float dist = sqrt(dx * dx + dy * dy);
+    targetStep(targetGen, currType, t, dt, tx, ty);
 
-    float max_speed = 120.0f * PATTERN_SCALE;
-    float max_step  = max_speed * dt;
-
-    if (dist > max_step) {
-        current_tx += (dx / dist) * max_step;
-        current_ty += (dy / dist) * max_step;
-    } else {
-        current_tx = raw_tx;
-        current_ty = raw_ty;
+    // --- PREVIEW for the MPC (and the LQR's feed-forward): the same generator, ahead ---
+    TargetGen g = targetGen;
+    int n = ctlPreviewN();
+    float step = ctlPreviewDt();
+    for (int j = 0; j < n; j++) {
+        float tj = t + (j + 1) * step;
+        PatternType type = currentPattern == PATTERN_CYCLE_ALL ? cycleType(tj) : currType;
+        targetStep(g, type, tj, step, ctlPreview[0][j], ctlPreview[1][j]);
     }
-
-    tx = current_tx;
-    ty = current_ty;
+    ctlPreviewOk = true;
 }
 // ==========================================
 
@@ -423,6 +447,14 @@ void runPongLoop() {
 
             // Send target (minimap stays in sync) and plate height to the Pi
             sendTargetPos(targetX, targetY, heightDeg);
+            // the controller in use, on a change and every second (the GUI shows it)
+            static uint8_t sentMode = 255;
+            static uint32_t modeSent = 0;
+            if (controlMode != sentMode || millis() - modeSent >= 1000) {
+                sentMode = controlMode;
+                modeSent = millis();
+                sendController(sentMode);
+            }
 
             // motorAngles are the tilt in the original step direction (which balances
             // correctly), i.e. positive = down, so each arm's share is -motorAngles;
